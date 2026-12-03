@@ -1,0 +1,77 @@
+export type HttpErrorKind = 'offline' | 'timeout' | 'network' | 'http' | 'parse'
+
+export class HttpError extends Error {
+  readonly kind: HttpErrorKind
+  readonly status?: number
+  constructor(kind: HttpErrorKind, message: string, status?: number) {
+    super(message)
+    this.name = 'HttpError'
+    this.kind = kind
+    this.status = status
+  }
+}
+
+/** fetch + JSON com timeout e erros tipados (para mensagens amigáveis na UI). */
+export async function fetchJson<T>(url: string, opts: { timeoutMs?: number; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new HttpError('offline', 'Sem conexão com a internet')
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 10_000)
+  opts.signal?.addEventListener('abort', () => controller.abort())
+  let res: Response
+  try {
+    res = await fetch(url, { signal: controller.signal, headers: opts.headers })
+  } catch (e) {
+    if (opts.signal?.aborted) throw e
+    if ((e as Error).name === 'AbortError') throw new HttpError('timeout', 'Tempo esgotado')
+    throw new HttpError('network', 'Falha de rede')
+  } finally {
+    clearTimeout(timer)
+  }
+  if (!res.ok) throw new HttpError('http', `HTTP ${res.status}`, res.status)
+  try {
+    return (await res.json()) as T
+  } catch {
+    throw new HttpError('parse', 'Resposta inválida')
+  }
+}
+
+export interface FriendlyError {
+  title: string
+  hint: string
+}
+
+export function friendlyError(error: unknown): FriendlyError {
+  if (error instanceof HttpError) {
+    switch (error.kind) {
+      case 'offline':
+        return { title: 'Você está sem conexão', hint: 'Verifique sua internet e tente novamente.' }
+      case 'timeout':
+        return { title: 'O serviço demorou para responder', hint: 'Pode ser uma instabilidade momentânea. Tente de novo.' }
+      case 'network':
+        return { title: 'Não conseguimos acessar o serviço', hint: 'Verifique sua conexão ou tente novamente em instantes.' }
+      case 'parse':
+        return { title: 'Recebemos uma resposta inesperada', hint: 'O serviço pode ter mudado. Tente novamente mais tarde.' }
+      case 'http':
+        if (error.status === 401 || error.status === 403)
+          return { title: 'Acesso não autorizado', hint: 'Sua sessão pode ter expirado. Saia e entre novamente.' }
+        if (error.status === 404)
+          return { title: 'Não encontramos esse dado', hint: 'Confira se o código do ativo está correto.' }
+        if (error.status === 429)
+          return { title: 'Limite de consultas atingido', hint: 'Aguarde alguns minutos antes de tentar novamente.' }
+        if ((error.status ?? 0) >= 500)
+          return { title: 'O serviço está instável', hint: 'O provedor está com problemas. Tente novamente em instantes.' }
+    }
+  }
+  return { title: 'Algo deu errado', hint: 'Tente novamente em instantes.' }
+}
+
+/** Não vale repetir requisições quando o erro é definitivo. */
+export function shouldRetry(failureCount: number, error: unknown) {
+  if (error instanceof HttpError) {
+    if (error.kind === 'offline') return false
+    if (error.kind === 'http' && [401, 403, 404, 429].includes(error.status ?? 0)) return false
+  }
+  return failureCount < 2
+}
