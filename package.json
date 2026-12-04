@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-e2e \"playwright test\"",
+    "deploy": "firebase deploy --only firestore:rules",
     "check": "tsc -b && oxlint && vitest run && npm run test:rules && npm run build && npm run test:e2e"
   },
   "dependencies": {
@@ -54,6 +55,9 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "@grpc/grpc-js": "^1.13.6"
+    "@grpc/grpc-js": "^1.13.6",
+    "@firebase/rules-unit-testing": {
+      "firebase": "$firebase"
+    }
   }
 }
