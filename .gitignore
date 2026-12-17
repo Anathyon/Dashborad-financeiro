@@ -8,5 +8,6 @@ test-results
 playwright-report
 coverage
 firestore-debug.log
+.emulator-data
 ui-debug.log
 firebase-debug.log

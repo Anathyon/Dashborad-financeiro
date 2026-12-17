@@ -1,32 +1,175 @@
-# React + TypeScript + Vite
+# FinDash — dashboard financeiro pessoal
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Receitas e despesas, contas e cartões, orçamentos e metas, carteira de investimentos com IR, notícias e calculadoras
+financeiras em um só lugar. Interface em português do Brasil, para celular e desktop, com modo escuro, uso offline e
+instalação como aplicativo (PWA).
 
-Currently, two official plugins are available:
+## Funcionalidades
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Área | O que faz |
+|---|---|
+| **Visão geral** | Saldo, receitas, despesas e taxa de poupança do mês (com variação contra o mês anterior), receitas × despesas dos últimos meses, despesas por categoria, últimas transações e painel de mercado (Selic, CDI, IPCA, dólar e cripto). |
+| **Transações** | Receitas e despesas com categoria, conta e etiquetas; compras parceladas; busca, filtros e navegação por mês ou período; exportação em CSV. Funciona offline: grava no aparelho e sincroniza ao voltar a conexão. |
+| **Recorrentes** | Salário, aluguel e assinaturas que se repetem (semanal, mensal ou anual): o app cria cada lançamento na data, sem duplicar entre aparelhos. |
+| **Importar** | Extratos em CSV e OFX dos bancos, com prévia, detecção de duplicados e regras de categorização automática. |
+| **Contas** | Contas correntes, poupança, dinheiro e cartões de crédito (com fatura, fechamento e vencimento), saldos e transferências, em real, dólar ou euro. |
+| **Planejamento** | Orçamento mensal por categoria e metas de patrimônio com aporte mensal necessário. |
+| **Investimentos** | Compras e vendas de ações, FIIs, renda fixa (pré, CDI, IPCA e Selic), cripto e ativos no exterior; posições com preço médio, cotação, resultado e alocação; proventos; evolução mensal e comparação com o Ibovespa; estimativa de IR e DARF. |
+| **Alertas** | Orçamento estourando, fatura vencendo, conta recorrente chegando, título vencendo e DARF do mês, com lembretes opcionais do navegador. |
+| **Casa compartilhada** | Lançamentos, contas, orçamentos, metas, recorrências e categorias divididos com quem mora com você, por convite de uso único. Investimentos continuam pessoais. |
+| **Relatórios** | Relatório do período para imprimir ou salvar em PDF e links de acompanhamento de cada ativo. |
+| **Calculadoras** | Juros compostos, renda fixa com IR, independência financeira, financiamento (Price e SAC) e preço justo/teto (Graham, Bazin e Gordon). |
+| **Conta e privacidade** | Confirmação de e-mail, verificação em duas etapas opcional, aceite dos termos, exportação de todos os dados e exclusão da conta. |
 
-## React Compiler
+> A estimativa de IR é uma ajuda para o planejamento, não substitui a apuração de um contador nem o programa da Receita.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Stack
 
-## Expanding the Oxlint configuration
+React 19 · TypeScript · Vite 8 · Tailwind CSS 4 · React Router 7 · TanStack Query · React Hook Form + Zod · Recharts ·
+Firebase (Authentication + Firestore com cache offline) · função serverless na Vercel (`api/quote.ts`).
+Testes com Vitest, Testing Library, Firebase Emulator Suite e Playwright; lint com Oxlint.
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Como rodar
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+Requisitos: **Node 22+** e, para os testes com emuladores, **Java 21+**.
+
+```bash
+npm install
+cp .env.example .env   # preencha com os dados do seu projeto Firebase (veja abaixo)
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Para desenvolver sem tocar no projeto real, use `npm run dev:emu`: sobe os emuladores do Firebase (Auth e Firestore)
+e o app (em http://localhost:5175) apontando para eles, com dados que ficam guardados em `.emulator-data/` entre uma
+execução e outra. Para parar, aperte Ctrl+C **uma vez** e espere a mensagem “Export complete”: um segundo Ctrl+C
+encerra na hora, sem salvar. As cotações da B3 não funcionam nesse modo (o proxy só aceita logins do Firebase de verdade).
+
+### Variáveis de ambiente
+
+Todas estão comentadas em [`.env.example`](.env.example). Resumo:
+
+| Variável | Para quê | Navegador? |
+|---|---|---|
+| `VITE_FIREBASE_*` (6) | Configuração do app web do Firebase. **Obrigatórias.** | Sim (são públicas por design; quem protege os dados são as regras do Firestore) |
+| `BRAPI_TOKEN` | Cotações da B3 pela [brapi.dev](https://brapi.dev). O plano gratuito só tem 3 meses de histórico. | **Não** |
+| `VITE_LEGAL_CONTROLLER`, `VITE_LEGAL_DOCUMENT`, `VITE_LEGAL_CONTACT_EMAIL` | Responsável pelos dados nos Termos e na Política de privacidade. | Sim |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_*`) | Redis da Upstash: limite de requisições e cache das cotações compartilhados entre instâncias. | Não |
+| `QUOTE_GLOBAL_LIMIT_PER_MINUTE` | Consultas à brapi por minuto, somando todos (padrão 300). | Não |
+| `VITE_APPCHECK_SITE_KEY` (+ `VITE_APPCHECK_PROVIDER`) | Liga o Firebase App Check (reCAPTCHA Enterprise ou v3). | Sim |
+| `QUOTE_REQUIRE_APPCHECK` + `FIREBASE_PROJECT_NUMBER` | Exige o App Check também no proxy de cotações. | Não |
+| `VITE_ENABLE_TOTP` | Mostra a ativação da verificação em duas etapas. | Sim |
+| `VITE_SENTRY_DSN` | Relatório de erros no Sentry, sem dados pessoais. | Sim |
+| `VITE_VERCEL_ANALYTICS` | Web Analytics e Speed Insights da Vercel. | Sim |
+
+Sem as variáveis do Firebase o app mostra uma tela de configuração incompleta em vez de uma página em branco.
+Em desenvolvimento, o Vite serve `/api/quote` com a mesma lógica da função da Vercel (lendo `BRAPI_TOKEN` do `.env`).
+Todo recurso opcional fica desligado enquanto a variável dele estiver vazia.
+
+### Firebase: o que configurar no console
+
+1. **Authentication** → provedores **E-mail/senha** e, se quiser, **Google**. Em *Settings*: ative a **proteção contra
+   enumeração de e-mails** e inclua o domínio da Vercel em *Authorized domains*.
+2. **Firestore** → crie o banco e publique as regras com `npm run deploy` (veja *Publicação*).
+3. **Restrinja a API key** (Google Cloud → APIs e serviços → Credenciais) aos domínios do app.
+4. *(opcional)* **App Check**: crie uma chave do reCAPTCHA Enterprise para o domínio do app, registre o app web em
+   Firebase → App Check, preencha `VITE_APPCHECK_SITE_KEY` e publique. Acompanhe as métricas por alguns dias e só então
+   ative o **Enforce** para Firestore e Authentication — e, no proxy, `QUOTE_REQUIRE_APPCHECK=true` com
+   `FIREBASE_PROJECT_NUMBER`. Em desenvolvimento, use `VITE_APPCHECK_DEBUG_TOKEN` (cadastre o token em App Check →
+   Gerenciar tokens de depuração).
+5. *(opcional)* **Verificação em duas etapas (TOTP)**: faça o upgrade para *Firebase Authentication with Identity
+   Platform* e habilite o TOTP no projeto (uma vez, com uma conta de administrador do projeto):
+
+   ```bash
+   curl -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/SEU_PROJETO/config?updateMask=mfa" \
+     -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "X-Goog-User-Project: SEU_PROJETO" \
+     -H "Content-Type: application/json" \
+     -d '{"mfa":{"providerConfigs":[{"state":"ENABLED","totpProviderConfig":{"adjacentIntervals":5}}]}}'
+   ```
+
+   Depois defina `VITE_ENABLE_TOTP=true`. O pedido do código no login funciona mesmo com a variável desligada, para
+   quem já ativou não ficar preso fora da conta. Não há códigos de recuperação: quem perder o celular precisa que um
+   administrador remova o fator no console do Firebase (Authentication → usuário → Verificação em várias etapas).
+
+### Outros serviços opcionais
+
+- **Sentry**: crie um projeto *Browser JavaScript*, copie o DSN para `VITE_SENTRY_DSN` e, em *Settings → Security &
+  Privacy*, ative **Prevent Storing of IP Addresses** e o *Data Scrubber*. O app já remove e-mails, tokens e números
+  longos das mensagens e manda só o caminho da página (sem parâmetros).
+- **Vercel Analytics**: ative *Web Analytics* e *Speed Insights* no painel do projeto e defina `VITE_VERCEL_ANALYTICS=true`.
+- **Upstash Redis**: Vercel → *Marketplace* → *Upstash for Redis* → conecte ao projeto (as variáveis `KV_REST_API_*`
+  são criadas sozinhas). Sem ele, o limite por usuário e o cache valem por instância da função.
+
+## Scripts
+
+| Comando | O que faz |
+|---|---|
+| `npm run dev` | Servidor de desenvolvimento (projeto Firebase do `.env`) |
+| `npm run dev:emu` | Desenvolvimento com os emuladores do Firebase (nenhum dado real) |
+| `npm run build` | Checagem de tipos + build de produção (gera também o service worker) |
+| `npm run preview` | Serve o build localmente |
+| `npm run lint` | Oxlint (avisos também reprovam) |
+| `npm test` | Testes unitários e de componentes (Vitest) |
+| `npm run test:rules` | Testa as regras do Firestore no emulador |
+| `npm run test:e2e` | Testes ponta a ponta (Playwright) contra os emuladores, inclusive acessibilidade básica |
+| `npm run test:visual` | Regressão visual das telas principais (veja abaixo) |
+| `npm run check` | Tipos, lint, unitários, regras, build e e2e, em sequência — rode antes de publicar |
+| `npm run deploy` | Publica as regras do Firestore (`firestore.rules`) |
+
+Os testes de regras e e2e usam os **emuladores** do Firebase (nenhum dado real é tocado), exigem **Java 21+** e usam a
+porta 8080 — não rode os dois ao mesmo tempo. Na primeira vez, instale o navegador: `npx playwright install chromium`.
+
+**Regressão visual**: compara capturas de tela com as de referência em `e2e/visual/`. As referências dependem do sistema
+operacional (fontes e antialiasing), por isso o teste não entra no `check` nem no CI. Depois de uma mudança visual
+intencional, gere de novo com `npm run test:visual:update` e confira as imagens antes de guardar.
+
+**CI**: `.github/workflows/ci.yml` roda o `npm run check` a cada push no `master` e em cada pull request.
+
+## Publicação
+
+A ordem importa: **publique as regras antes do app**. As regras antigas recusam o que a versão nova grava.
+
+1. **Regras do Firestore**: `firebase use <seu-projeto>` (ou ajuste o `.firebaserc`) e `npm run deploy`.
+2. **Vercel**: importe o repositório (o `vercel.json` já configura rewrites da SPA, cabeçalhos de segurança, CSP,
+   cache imutável de `/assets` e o service worker). Cadastre as variáveis de ambiente.
+3. No Firebase Console → Authentication → Settings → Authorized domains, inclua o domínio da Vercel.
+
+Mudanças desta versão que exigem as regras novas: aceite dos termos (`consents`), regras de importação (`importRules`),
+proventos (`dividends`), preços informados (`prices`), fotografias da carteira (`snapshots`), os novos campos de
+investimento (venda, taxas, renda fixa, câmbio), a classe "Exterior", códigos de ativo com até 40 caracteres e as casas
+compartilhadas (`households`, membros, convites e `memberships`).
+
+## Estrutura
+
+```
+api/quote.ts            proxy de cotações (Vercel Function): ID token do Firebase, App Check opcional, limite e cache
+firestore.rules         regras de segurança: área pessoal (users/{uid}) e casas (households/{id}), com validação de formato
+pwa/sw.js               service worker (o build injeta a lista de arquivos e a versão)
+public/                 manifesto, ícones e o script que aplica o tema antes de a página aparecer
+src/api/                clientes das APIs externas (BCB, AwesomeAPI, brapi via proxy, RSS) e hooks do TanStack Query
+src/components/         layout (barra lateral/gaveta), primitivos de UI, gráficos e telas de erro
+src/features/<área>/    uma pasta por área: páginas, schema (Zod) e regras de negócio puras com testes
+src/lib/                utilitários (formatação pt-BR, dinheiro em centavos, datas, CSV, HTTP, Firestore, tema, PWA, telemetria)
+e2e/                    testes ponta a ponta (e2e/visual: regressão visual)
+rules-tests/            testes das regras do Firestore
+scripts/dev-emu.mjs     sobe os emuladores e o Vite juntos (npm run dev:emu)
+```
+
+Decisões que vale conhecer:
+
+- **Escrita otimista**: o app não espera o servidor confirmar uma gravação (o Firestore aplica no cache local na hora).
+  Por isso os schemas de formulário (`schema.ts`) **nunca podem aceitar mais do que as regras do Firestore permitem**.
+  Ao mudar um campo, ajuste os dois lados; o `npm run test:rules` confere essa compatibilidade nos limites.
+- **Dinheiro em centavos**: valores são guardados em reais, mas somas e divisões são feitas em centavos inteiros
+  (`src/lib/money.ts`) para não acumular erro de ponto flutuante.
+- **Área pessoal × casa**: `useCollection` decide o caminho: coleções compartilháveis vão para a casa aberta; investimentos,
+  proventos e aceites ficam sempre na área pessoal. As operações da casa (criar, convidar, entrar, sair, excluir) ficam em
+  `src/features/households/plan.ts`, usado também pelos testes de regras.
+- **Lógica fora dos componentes**: cálculos (posições, IR, resumos, faturas, recorrências) são funções puras e testadas.
+- **Acessibilidade**: cada gráfico tem uma tabela equivalente, cores validadas para daltonismo, navegação por teclado e
+  testes que conferem nomes acessíveis, rótulos e títulos em todas as páginas.
+- **Textos legais**: Termos e Política (`src/features/legal/`) são um **modelo** e precisam de revisão jurídica antes de
+  valer. Ao mudar o texto, atualize `LEGAL_VERSION` para pedir um novo aceite.
+
+## Segurança
+
+Veja [SECURITY.md](SECURITY.md) para o modelo de ameaças e os controles existentes.

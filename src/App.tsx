@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { NotFound } from '@/components/NotFound'
 import { RouteError } from '@/components/RouteError'
 import { shouldRetry } from '@/lib/http'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -10,7 +11,17 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5 * 60_000, refetchOnWindowFocus: false, retry: shouldRetry } },
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: shouldRetry,
+      // Padrão do React Query ('online'): sem rede a consulta fica PAUSADA, nunca falha, e a tela
+      // mostra o carregamento para sempre. Com 'always' ela roda, fetchJson responde "offline" na
+      // hora e a tela mostra o aviso com "Tentar novamente"; ao reconectar, tudo é refeito sozinho.
+      networkMode: 'always',
+    },
+  },
 })
 
 const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => ({
@@ -19,6 +30,9 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage />, errorElement: <RouteError /> },
+  // públicas: dá para ler antes de criar a conta
+  { path: '/termos', errorElement: <RouteError />, HydrateFallback: () => null, ...lazyPage(() => import('@/features/legal/TermsPage'), 'TermsPage') },
+  { path: '/privacidade', errorElement: <RouteError />, HydrateFallback: () => null, ...lazyPage(() => import('@/features/legal/PrivacyPage'), 'PrivacyPage') },
   {
     element: <RequireAuth />,
     errorElement: <RouteError />,
@@ -30,11 +44,17 @@ const router = createBrowserRouter([
         children: [{ errorElement: <RouteError />, children: [
           { index: true, ...lazyPage(() => import('@/features/dashboard/DashboardPage'), 'DashboardPage') },
           { path: 'transacoes', ...lazyPage(() => import('@/features/transactions/TransactionsPage'), 'TransactionsPage') },
+          { path: 'recorrentes', ...lazyPage(() => import('@/features/recurring/RecurringPage'), 'RecurringPage') },
+          { path: 'importar', ...lazyPage(() => import('@/features/import/ImportPage'), 'ImportPage') },
+          { path: 'contas', ...lazyPage(() => import('@/features/accounts/AccountsPage'), 'AccountsPage') },
+          { path: 'planejamento', ...lazyPage(() => import('@/features/planning/PlanningPage'), 'PlanningPage') },
           { path: 'investimentos', ...lazyPage(() => import('@/features/investments/InvestmentsPage'), 'InvestmentsPage') },
           { path: 'noticias', ...lazyPage(() => import('@/features/news/NewsPage'), 'NewsPage') },
           { path: 'relatorios', ...lazyPage(() => import('@/features/reports/ReportsPage'), 'ReportsPage') },
           { path: 'calculadoras', ...lazyPage(() => import('@/features/calculators/CalculatorsPage'), 'CalculatorsPage') },
-          { path: '*', element: <p className="text-slate-500">Página não encontrada.</p> },
+          { path: 'configuracoes', ...lazyPage(() => import('@/features/settings/SettingsPage'), 'SettingsPage') },
+          { path: 'convite', ...lazyPage(() => import('@/features/households/InvitePage'), 'InvitePage') },
+          { path: '*', element: <NotFound /> },
         ] }],
       },
     ],

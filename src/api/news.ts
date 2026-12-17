@@ -15,29 +15,37 @@ export interface NewsItem {
   link: string
   summary: string
   image?: string
-  publishedAt: Date
+  /** ausente quando o feed traz uma data ilegível */
+  publishedAt?: Date
 }
 
 interface Raw {
   status: string
-  items?: { title: string; link: string; pubDate: string; description?: string; thumbnail?: string; enclosure?: { link?: string } }[]
+  items?: { title?: string; link?: string; pubDate?: string; description?: string; thumbnail?: string; enclosure?: { link?: string } }[]
 }
 
 const stripHtml = (html = '') => new DOMParser().parseFromString(html, 'text/html').body.textContent?.trim() ?? ''
+
+/** rss2json devolve "yyyy-MM-dd HH:mm:ss" em UTC. Data ilegível vira undefined (e não "Invalid Date"). */
+function parsePubDate(value?: string): Date | undefined {
+  if (!value) return undefined
+  const date = new Date(value.replace(' ', 'T') + 'Z')
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
 
 export async function fetchNews(source: NewsSource): Promise<NewsItem[]> {
   const data = await fetchJson<Raw>(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(source.feed)}`)
   if (data.status !== 'ok' || !data.items) throw new Error('Feed indisponível')
   return data.items.flatMap((i) => {
     const link = safeHttpUrl(i.link)
-    if (!link) return [] // descarta itens com esquema perigoso
+    const title = i.title?.trim()
+    if (!link || !title) return [] // descarta itens com esquema perigoso ou sem título
     return [{
-      title: i.title,
+      title,
       link,
       summary: stripHtml(i.description).slice(0, 200),
       image: safeHttpUrl(i.thumbnail || i.enclosure?.link),
-      // rss2json devolve "yyyy-MM-dd HH:mm:ss" em UTC
-      publishedAt: new Date(i.pubDate.replace(' ', 'T') + 'Z'),
+      publishedAt: parsePubDate(i.pubDate),
     }]
   })
 }

@@ -14,7 +14,7 @@ export function IndependenceCalc() {
   const months = target ? monthsToTarget({ current, monthlyContribution: monthly, realAnnualRatePct: real, target }) : null
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card title="Parâmetros" className="space-y-3">
         <NumberField label="Renda mensal desejada (valores de hoje)" prefix="R$" value={income} onChange={setIncome} />
         <NumberField label="Patrimônio atual" prefix="R$" value={current} onChange={setCurrent} />

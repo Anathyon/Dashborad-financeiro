@@ -2,7 +2,7 @@
 export function ConfigError({ missing }: { missing: string[] }) {
   return (
     <div role="alert" className="grid min-h-screen place-items-center bg-slate-50 p-6">
-      <div className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-8 ring-1 ring-slate-200">
+      <div className="w-full max-w-lg space-y-4 rounded-2xl bg-surface p-8 ring-1 ring-slate-200">
         <h1 className="text-xl font-semibold">Configuração incompleta</h1>
         <p className="text-sm text-slate-600">
           O app não conseguiu iniciar porque faltam variáveis de ambiente do Firebase:

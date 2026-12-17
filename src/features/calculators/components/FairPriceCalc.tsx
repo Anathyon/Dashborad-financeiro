@@ -22,14 +22,14 @@ export function FairPriceCalc() {
   const quote = useQuote(lookup, lookup.length > 0)
 
   const fair = method === 'graham' ? grahamFairPrice(lpa, vpa) : method === 'bazin' ? bazinCeilingPrice(dps, minYield) : gordonPrice(d1, k, g)
-  const margin = fair && price > 0 ? marginOfSafety(fair, price) : null
+  const margin = fair !== null && price > 0 ? marginOfSafety(fair, price) : null
 
   const fillPrice = () => {
     if (quote.data) setPrice(Number(quote.data.price.toFixed(2)))
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card title="Método e dados" className="space-y-3">
         <Field label="Método"><select className={inputClass} value={method} onChange={(e) => setMethod(e.target.value as Method)}>
           <option value="graham">Graham — preço justo</option>
@@ -49,7 +49,7 @@ export function FairPriceCalc() {
         </div>
         {lookup && quote.isFetching && <p className="text-xs text-slate-500">Buscando cotação…</p>}
         {quote.isError && <ErrorState error={quote.error} compact onRetry={() => quote.refetch()}><p className="mt-1">Você pode digitar a cotação manualmente acima.</p></ErrorState>}
-        {quote.data && <p className="text-sm">{quote.data.symbol}: <strong>{formatBRL(quote.data.price)}</strong> <button className="ml-2 text-brand-700 underline" onClick={fillPrice}>usar</button></p>}
+        {quote.data && <p className="text-sm">{quote.data.symbol}: <strong>{formatBRL(quote.data.price)}</strong> <button type="button" className="ml-2 text-brand-700 underline" onClick={fillPrice}>usar</button></p>}
       </Card>
 
       <div className="space-y-4 lg:col-span-2">

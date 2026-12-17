@@ -46,6 +46,7 @@ describe('friendlyError', () => {
   it.each([
     [new HttpError('offline', ''), 'sem conexão'],
     [new HttpError('timeout', ''), 'demorou'],
+    [new HttpError('symbol', ''), 'Código de ativo inválido'],
     [new HttpError('http', '', 401), 'não autorizado'],
     [new HttpError('http', '', 404), 'Não encontramos'],
     [new HttpError('http', '', 429), 'Limite'],
@@ -54,12 +55,16 @@ describe('friendlyError', () => {
   ])('mensagem para %#', (err, text) => {
     expect(friendlyError(err).title).toContain(text)
   })
+  it('um 400 qualquer não é tratado como código de ativo inválido (só o proxy de cotações usa esse aviso)', () => {
+    expect(friendlyError(new HttpError('http', '', 400)).title).toBe('Algo deu errado')
+  })
 })
 
 describe('shouldRetry', () => {
   it('não repete erros definitivos', () => {
-    for (const status of [401, 403, 404, 429]) expect(shouldRetry(0, new HttpError('http', '', status))).toBe(false)
+    for (const status of [400, 401, 403, 404, 429]) expect(shouldRetry(0, new HttpError('http', '', status))).toBe(false)
     expect(shouldRetry(0, new HttpError('offline', ''))).toBe(false)
+    expect(shouldRetry(0, new HttpError('symbol', ''))).toBe(false)
   })
   it('repete falhas transitórias até 2 vezes', () => {
     const e = new HttpError('http', '', 503)

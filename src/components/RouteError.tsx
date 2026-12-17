@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import { useRouteError } from 'react-router-dom'
+import { reportError } from '@/lib/telemetry'
 import { Button } from './ui/primitives'
 
 /** Tela de erro de rota (ex.: falha ao carregar uma página por falta de internet ou após novo deploy). */
@@ -6,6 +8,8 @@ export function RouteError() {
   const error = useRouteError()
   const offline = typeof navigator !== 'undefined' && !navigator.onLine
   const chunk = error instanceof TypeError && /dynamically imported module|Importing a module script failed|Loading chunk/i.test(error.message)
+  // falta de rede e arquivo de versão antiga não são defeitos do app: não vão para o monitor
+  useEffect(() => { if (!offline && !chunk) reportError(error, 'rota') }, [error, offline, chunk])
 
   return (
     <div role="alert" className="grid min-h-[50vh] place-items-center p-6 text-center">

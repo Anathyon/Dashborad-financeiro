@@ -14,7 +14,7 @@ export function FinancingCalc() {
   const r = useMemo(() => (ok ? simulateFinancing({ principal, annualRate: rate, months: Math.round(months), system }) : null), [ok, principal, rate, months, system])
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card title="Parâmetros" className="space-y-3">
         <NumberField label="Valor financiado" prefix="R$" value={principal} onChange={setPrincipal} />
         <NumberField label="Taxa de juros efetiva" suffix="% a.a." value={rate} onChange={setRate} />
@@ -26,14 +26,14 @@ export function FinancingCalc() {
         {!r ? <Empty>Informe valor positivo e prazo entre 1 e 600 meses.</Empty> : (
           <>
             <Stats items={[
-              { label: system === 'price' ? 'Parcela' : 'Primeira parcela', value: formatBRL(r.installments[0].payment) },
+              { label: system === 'price' ? 'Parcela' : 'Primeira parcela', value: formatBRL(r.installments[0]?.payment ?? NaN) },
               { label: 'Total pago', value: formatBRL(r.totalPaid) },
               { label: 'Total de juros', value: formatBRL(r.totalInterest), tone: 'bad' },
             ]} />
             <Card title="Evolução das parcelas">
               <div className="max-h-80 overflow-auto">
                 <table className="w-full text-sm tabular-nums">
-                  <thead className="sticky top-0 bg-white text-left text-xs text-slate-500"><tr><th className="py-2">#</th><th>Parcela</th><th>Juros</th><th>Amortização</th><th>Saldo</th></tr></thead>
+                  <thead className="sticky top-0 bg-surface text-left text-xs text-slate-500"><tr><th className="py-2">#</th><th>Parcela</th><th>Juros</th><th>Amortização</th><th>Saldo</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {(showAll ? r.installments : r.installments.slice(0, 12)).map((i) => (
                       <tr key={i.n}><td className="py-1.5">{i.n}</td><td>{formatBRL(i.payment)}</td><td>{formatBRL(i.interest)}</td><td>{formatBRL(i.amortization)}</td><td>{formatBRL(i.balance)}</td></tr>

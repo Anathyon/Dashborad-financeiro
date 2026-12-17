@@ -5,15 +5,18 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:emu": "node scripts/dev-emu.mjs",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "oxlint --deny-warnings",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rules": "firebase emulators:exec --only firestore --project demo-rules \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-e2e \"playwright test\"",
+    "test:visual": "firebase emulators:exec --only auth,firestore --project demo-e2e \"playwright test --config playwright.visual.config.ts\"",
+    "test:visual:update": "firebase emulators:exec --only auth,firestore --project demo-e2e \"playwright test --config playwright.visual.config.ts --update-snapshots\"",
     "deploy": "firebase deploy --only firestore:rules",
-    "check": "tsc -b && oxlint && vitest run && npm run test:rules && npm run build && npm run test:e2e"
+    "check": "tsc -b && npm run lint && vitest run && npm run test:rules && npm run build && npm run test:e2e"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",

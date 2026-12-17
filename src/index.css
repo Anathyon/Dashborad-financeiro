@@ -1,11 +1,86 @@
 @import 'tailwindcss';
 
+/* `dark:` segue a classe .dark no <html> (escolha do usuário), e não só a preferência do sistema. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-50: #ecfdf5;
   --color-brand-500: #10b981;
   --color-brand-600: #059669;
   --color-brand-700: #047857;
+  /* Fundo de cards, campos e menus (o "branco" que vira azul-escuro no modo escuro). */
+  --color-surface: #ffffff;
+  /* Fundos sólidos com texto branco: iguais nos dois temas e com contraste ≥ 4,5:1 para o branco. */
+  --color-primary: #047857;
+  --color-primary-hover: #065f46;
+  --color-positive: #047857;
+  --color-negative: #dc2626;
   --font-sans: 'Inter', system-ui, sans-serif;
 }
 
+/* Cores dos gráficos (SVG aceita var() nos atributos fill/stroke). Conferidas no validador de paleta. */
+:root {
+  --chart-income: #059669;
+  --chart-expense: #ef4444;
+  --chart-accent: #257de0;
+  --chart-muted: #94a3b8;
+  --chart-ink: #475569;
+  --chart-grid: #e7e7e7;
+  --chart-axis: #c2c2c2;
+  --chart-cursor: #f1f5f9;
+  --chart-tooltip-border: #e2e8f0;
+}
+
+/*
+ * Modo escuro: as mesmas classes, com outras cores. Só na tela — impressão e PDF saem sempre claros.
+ * Os tons foram escolhidos (não invertidos) e medidos contra a superfície #111a2e e o fundo #0a1020:
+ * texto secundário (slate-500) 7,9:1, verde 11,4:1, vermelho 6,3:1, âmbar 10,4:1.
+ */
+@media screen {
+  .dark {
+    color-scheme: dark;
+    --color-surface: #111a2e;
+    --color-slate-50: #0a1020;
+    --color-slate-100: #1b263b;
+    --color-slate-200: #2a3850;
+    --color-slate-300: #4b5b78;
+    --color-slate-400: #7d8ca5;
+    --color-slate-500: #a3b0c4;
+    --color-slate-600: #c3cddb;
+    --color-slate-700: #d9e0ea;
+    --color-slate-800: #e8edf3;
+    --color-slate-900: #f3f6f9;
+    --color-brand-50: #0b2a20;
+    --color-brand-100: #0f3a2c;
+    --color-brand-700: #6ee7b7;
+    --color-emerald-600: #34d399;
+    --color-emerald-700: #6ee7b7;
+    --color-red-50: #35141a;
+    --color-red-600: #f87171;
+    --color-red-700: #fca5a5;
+    --color-amber-50: #33240a;
+    --color-amber-200: #5c4512;
+    --color-amber-700: #fbbf24;
+    --color-amber-800: #fcd34d;
+    --color-amber-900: #fde68a;
+
+    /* Gráficos no escuro: entradas × saídas com ΔE 13,8 para deuteranopia; contraste ≥ 3:1 na superfície. */
+    --chart-income: #34d399;
+    --chart-expense: #ef4444;
+    --chart-accent: #60a5fa;
+    --chart-muted: #64748b;
+    --chart-ink: #a3b0c4;
+    --chart-grid: #222d44;
+    --chart-axis: #3a4a66;
+    --chart-cursor: #1b263b;
+    --chart-tooltip-border: #2a3850;
+  }
+}
+
 body { @apply bg-slate-50 text-slate-900 antialiased; }
+
+/* Impressão e "Salvar como PDF": papel A4, fundo branco e as cores do texto (verde/vermelho) preservadas. */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  body { background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

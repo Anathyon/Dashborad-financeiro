@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.e2e.tsbuildinfo",
+    "target": "es2023",
+    // DOM: os callbacks de page.evaluate() rodam no navegador
+    "lib": ["ES2023", "DOM"],
+    "types": ["node", "vitest/globals"],
+    "paths": { "@/*": ["./src/*"] },
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Rigor */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  // Testes e configuração de testes: sem isto, um erro de tipo nos specs só aparece ao rodar a suíte inteira.
+  "include": ["e2e", "rules-tests", "playwright.config.ts", "playwright.visual.config.ts", "vitest.rules.config.ts"]
+}

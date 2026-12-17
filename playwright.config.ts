@@ -4,6 +4,8 @@ const PORT = 5174
 
 export default defineConfig({
   testDir: 'e2e',
+  // regressão visual tem configuração própria (npm run test:visual): as capturas dependem do sistema operacional
+  testIgnore: ['**/visual/**'],
   workers: 1,
   retries: 0,
   timeout: 45_000,

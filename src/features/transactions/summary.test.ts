@@ -18,9 +18,15 @@ describe('summary', () => {
   it('série mensal cruza virada de ano', () => {
     const s = monthlySeries(items, 3, new Date(2026, 11, 15))
     expect(s.map((m) => m.key)).toEqual(['2026-10', '2026-11', '2026-12'])
-    expect(s[1].expense).toBe(500)
+    expect(s[1]!.expense).toBe(500)
   })
   it('agrupa despesas por categoria em ordem decrescente', () => {
     expect(expensesByCategory(items)[0]).toEqual({ category: 'Moradia', value: 1250 })
+  })
+  it('soma em centavos: milhares de lançamentos não acumulam erro de ponto flutuante', () => {
+    const many = Array.from({ length: 10_000 }, (_, i) => tx({ id: String(i), amount: 0.07, category: 'Lazer' }))
+    expect(totals(many).expense).toBe(700) // em ponto flutuante simples: 700.0000000000212
+    expect(expensesByCategory(many)).toEqual([{ category: 'Lazer', value: 700 }])
+    expect(totals([tx({ type: 'income', amount: 0.3 }), tx({ amount: 0.1 }), tx({ amount: 0.2 })]).balance).toBe(0)
   })
 })

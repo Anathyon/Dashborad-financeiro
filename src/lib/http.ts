@@ -1,4 +1,5 @@
-export type HttpErrorKind = 'offline' | 'timeout' | 'network' | 'http' | 'parse'
+/** 'symbol': o código do ativo não tem formato válido (resposta 400 do proxy de cotações). */
+export type HttpErrorKind = 'offline' | 'timeout' | 'network' | 'http' | 'parse' | 'symbol'
 
 export class HttpError extends Error {
   readonly kind: HttpErrorKind
@@ -53,6 +54,8 @@ export function friendlyError(error: unknown): FriendlyError {
         return { title: 'Não conseguimos acessar o serviço', hint: 'Verifique sua conexão ou tente novamente em instantes.' }
       case 'parse':
         return { title: 'Recebemos uma resposta inesperada', hint: 'O serviço pode ter mudado. Tente novamente mais tarde.' }
+      case 'symbol':
+        return { title: 'Código de ativo inválido', hint: 'Use o código da B3, como PETR4 ou HGLG11.' }
       case 'http':
         if (error.status === 401 || error.status === 403)
           return { title: 'Acesso não autorizado', hint: 'Sua sessão pode ter expirado. Saia e entre novamente.' }
@@ -70,8 +73,8 @@ export function friendlyError(error: unknown): FriendlyError {
 /** Não vale repetir requisições quando o erro é definitivo. */
 export function shouldRetry(failureCount: number, error: unknown) {
   if (error instanceof HttpError) {
-    if (error.kind === 'offline') return false
-    if (error.kind === 'http' && [401, 403, 404, 429].includes(error.status ?? 0)) return false
+    if (error.kind === 'offline' || error.kind === 'symbol') return false
+    if (error.kind === 'http' && [400, 401, 403, 404, 429].includes(error.status ?? 0)) return false
   }
   return failureCount < 2
 }

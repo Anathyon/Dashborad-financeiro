@@ -21,7 +21,7 @@ export function FixedIncomeCalc() {
   const b = ok ? projectFixedIncome({ amount, days, cdiAnnualPct: cdi, percentOfCdi: lci, taxable: false }) : null
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <Card title="Parâmetros" className="space-y-3">
         <NumberField label="Valor aplicado" prefix="R$" value={amount} onChange={setAmount} />
         <NumberField label="Prazo" suffix="dias" value={days} onChange={setDays} min={1} />
@@ -33,7 +33,7 @@ export function FixedIncomeCalc() {
       <div className="space-y-4 lg:col-span-2">
         {!a || !b ? <Empty>Preencha todos os campos com valores positivos.</Empty> : (
           <>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {[{ t: `CDB ${cdb}% do CDI`, r: a }, { t: `LCI/LCA ${lci}% do CDI`, r: b }].map(({ t, r }) => (
                 <Card key={t} title={t} className={r.net === Math.max(a.net, b.net) ? 'ring-2 ring-brand-500' : ''}>
                   <dl className="space-y-1 text-sm tabular-nums">

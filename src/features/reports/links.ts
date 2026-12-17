@@ -34,7 +34,19 @@ export function reportLinksFor(ticker: string, assetClass: AssetClass): ReportLi
   }
 
   if (assetClass === 'crypto') {
-    return [{ label: 'CoinMarketCap', description: 'Preço, mercado e notícias', url: `https://coinmarketcap.com/currencies/${enc(t)}/` }]
+    // A CoinMarketCap identifica moedas pelo nome ("bitcoin"), não pelo símbolo ("btc"): um link
+    // direto com o símbolo daria 404. A busca leva o usuário à página certa.
+    return [
+      { label: 'CoinMarketCap', description: 'Preço, mercado e notícias da moeda', url: `https://www.google.com/search?q=${enc(`${t.toUpperCase()} site:coinmarketcap.com`)}` },
+      { label: 'Cotação e notícias', description: 'Busca por preço e novidades da criptomoeda', url: `https://www.google.com/search?q=${enc(`${t.toUpperCase()} criptomoeda cotação`)}` },
+    ]
+  }
+
+  if (assetClass === 'foreign') {
+    return [
+      { label: 'Yahoo Finance', description: 'Cotação em dólar, histórico e resultados', url: `https://finance.yahoo.com/quote/${enc(t.toUpperCase())}/` },
+      { label: 'SEC EDGAR', description: 'Documentos oficiais entregues à SEC (EUA)', url: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${enc(t.toUpperCase())}` },
+    ]
   }
 
   return [{ label: 'Buscar no Google', description: 'Pesquisar informações do ativo', url: `https://www.google.com/search?q=${enc(t)}` }]

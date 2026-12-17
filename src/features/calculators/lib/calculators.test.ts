@@ -5,13 +5,13 @@ import { monthsToTarget, requiredWealth } from './independence'
 describe('financiamento', () => {
   it('SAC: amortização constante e saldo final zero', () => {
     const r = simulateFinancing({ principal: 120000, annualRate: 10, months: 120, system: 'sac' })
-    expect(r.installments[0].amortization).toBeCloseTo(1000, 6)
+    expect(r.installments[0]!.amortization).toBeCloseTo(1000, 6)
     expect(r.installments.at(-1)!.balance).toBeCloseTo(0, 6)
-    expect(r.installments[0].payment).toBeGreaterThan(r.installments.at(-1)!.payment)
+    expect(r.installments[0]!.payment).toBeGreaterThan(r.installments.at(-1)!.payment)
   })
   it('Price: parcelas iguais e saldo final zero', () => {
     const r = simulateFinancing({ principal: 100000, annualRate: 12, months: 60, system: 'price' })
-    expect(r.installments[0].payment).toBeCloseTo(r.installments.at(-1)!.payment, 6)
+    expect(r.installments[0]!.payment).toBeCloseTo(r.installments.at(-1)!.payment, 6)
     expect(r.installments.at(-1)!.balance).toBeCloseTo(0, 4)
   })
   it('juros zero divide o principal igualmente', () => {

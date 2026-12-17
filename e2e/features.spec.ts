@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
-import { json, mockExternalApis, signUp } from './helpers'
+import { json, mockExternalApis, openPage, signUp } from './helpers'
 
 test.describe('calculadoras', () => {
   test.beforeEach(async ({ page }) => {
     await mockExternalApis(page, { cdi: 10 })
     await signUp(page)
-    await page.getByRole('link', { name: 'Calculadoras' }).click()
+    await openPage(page, 'Calculadoras')
   })
 
   test('juros compostos', async ({ page }) => {
@@ -20,6 +20,7 @@ test.describe('calculadoras', () => {
 
   test('preço justo: Graham, Bazin e Gordon', async ({ page }) => {
     await page.getByRole('button', { name: 'Preço teto / justo' }).click()
+    await expect(page.getByRole('main')).not.toContainText('NaN') // campos vazios não podem virar "R$ NaN"
     await page.getByLabel('Lucro por ação (LPA)').fill('4')
     await page.getByLabel('Valor patrimonial por ação (VPA)').fill('25')
     await expect(page.getByText('Preço justo', { exact: true }).locator('..')).toContainText('47,43')
@@ -67,7 +68,7 @@ test.describe('notícias e mercado com falhas de API', () => {
   test('lista notícias e descarta links perigosos', async ({ page }) => {
     await mockExternalApis(page)
     await signUp(page)
-    await page.getByRole('link', { name: 'Notícias' }).click()
+    await openPage(page, 'Notícias')
     await expect(page.getByText('Selic é mantida pelo Copom')).toBeVisible()
     await expect(page.getByText('Link malicioso')).toHaveCount(0)
     await expect(page.getByRole('link', { name: /Selic é mantida/ })).toHaveAttribute('href', 'https://exemplo.com/selic')
@@ -80,7 +81,7 @@ test.describe('notícias e mercado com falhas de API', () => {
       failing ? r.fulfill({ status: 503, body: 'x', headers: { 'access-control-allow-origin': '*' } })
         : json(r, { status: 'ok', items: [{ title: 'Voltou', link: 'https://ok.com/a', pubDate: '2026-12-03 10:00:00', description: '' }] }))
     await signUp(page)
-    await page.getByRole('link', { name: 'Notícias' }).click()
+    await openPage(page, 'Notícias')
 
     await expect(page.getByRole('alert')).toContainText('O serviço está instável', { timeout: 20_000 })
     await expect(page.getByRole('link', { name: 'InfoMoney' }).last()).toHaveAttribute('href', 'https://www.infomoney.com.br/')
@@ -101,7 +102,9 @@ test.describe('notícias e mercado com falhas de API', () => {
     await mockExternalApis(page)
     await signUp(page)
     await page.goto('/nao-existe')
-    await expect(page.getByText('Página não encontrada.')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Visão geral' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Página não encontrada' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Visão geral', exact: true })).toBeVisible() // o menu continua lá
+    await page.getByRole('link', { name: 'Ir para a visão geral' }).click()
+    await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible()
   })
 })
