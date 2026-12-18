@@ -68,9 +68,11 @@ describe('?history= (gráfico de um ativo)', () => {
     })
 
   it('o diário fica menos tempo em cache que o semanal/mensal', async () => {
-    const store = createMemoryStore(() => 0)
+    // quarta-feira, 12h em Brasília: pregão aberto
+    const open = Date.UTC(2026, 11, 16, 15, 0, 0)
+    const store = createMemoryStore(() => open)
     const spy = vi.spyOn(store, 'set')
-    const { call } = setup(() => ok(points), { store, now: () => 0 })
+    const { call } = setup(() => ok(points), { store, now: () => open })
     await call('?history=PETR4&range=1y')
     await call('?history=PETR4&range=5y')
     expect(spy.mock.calls.map((c) => c[2])).toEqual([CACHE_TTL.historyDaily, CACHE_TTL.history])

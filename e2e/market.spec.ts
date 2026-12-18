@@ -81,3 +81,31 @@ test('"Registrar compra" na página do ativo abre a carteira já preenchida', as
   await expect(page.getByLabel('Ativo', { exact: true })).toHaveValue('PETR4')
   await expect(page.getByLabel('Quantidade')).toBeFocused()
 })
+
+test('sem conseguir atualizar, o ativo continua com os últimos dados salvos e diz de quando são', async ({ page }) => {
+  await mockMarket(page)
+  await signUp(page)
+  await page.goto('/ativos/PETR4')
+  await expect(page.getByText('R$ 38,00').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Indicadores', exact: true })).toBeVisible()
+
+  // os dados salvos no aparelho ficam com 7 horas (já velhos: a página tenta atualizar) e o proxy sai do ar
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith('findash:mercado:')) continue
+      const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as { at: number }
+      localStorage.setItem(key, JSON.stringify({ ...saved, at: saved.at - 7 * 3600_000 }))
+    }
+  })
+  await page.unroute('**/api/quote*')
+  await page.route('**/api/quote*', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"upstream_unavailable"}' }))
+  await page.reload()
+
+  // a página abre na hora com o que estava salvo e, quando a atualização desiste, avisa
+  await expect(page.getByRole('heading', { level: 1, name: 'PETR4' })).toBeVisible()
+  await expect(page.getByText('R$ 38,00').first()).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Indicadores', exact: true })).toBeVisible()
+  const notice = page.getByRole('alert').filter({ hasText: 'Não deu para atualizar agora' })
+  await expect(notice).toContainText(/Mostrando os dados salvos (hoje|ontem) às \d\d:\d\d/, { timeout: 15_000 })
+  await expect(page.getByText('Ativo não encontrado')).toHaveCount(0)
+})

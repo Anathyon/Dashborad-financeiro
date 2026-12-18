@@ -1,5 +1,5 @@
 import { fetchJson } from '@/lib/http'
-import { proxyHeaders, type Quote } from './brapi'
+import { proxyHeaders, quoteUrl, type Quote } from './brapi'
 
 /**
  * Dados de mercado pelo nosso proxy (/api/quote): gráfico, fundamentos, proventos, busca e explorador de ativos.
@@ -86,7 +86,7 @@ export const BROWSE_SORT_LABELS: Record<BrowseSort, string> = {
 
 export interface BrowsePage { items: MarketItem[]; page: number; totalPages: number }
 
-const proxy = async <T>(query: string): Promise<T> => fetchJson<T>(`/api/quote?${query}`, { headers: await proxyHeaders() })
+const proxy = async <T>(query: string): Promise<T> => fetchJson<T>(quoteUrl(query), { headers: await proxyHeaders() })
 const code = (ticker: string) => encodeURIComponent(ticker.trim().toUpperCase())
 
 export const fetchHistory = (ticker: string, range: ChartRange) => proxy<PriceHistory>(`history=${code(ticker)}&range=${range}`)

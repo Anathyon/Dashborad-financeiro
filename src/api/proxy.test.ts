@@ -2,15 +2,18 @@ import { generateKeyPair, SignJWT, type CryptoKey } from 'jose'
 import { CACHE_TTL, createAppCheckVerifier, createFirebaseVerifier, createMemoryStore, createQuoteHandler, createRedisRestStore, HISTORY_RANGES, TICKER_RE, type SharedStore } from '../../api/quote'
 
 const PROJECT = 'proj-test'
+/** Quarta-feira, 12h em Brasília: pregão aberto (o cache das cotações dura 15 min só com o pregão aberto). */
+const OPEN = Date.UTC(2026, 11, 16, 15, 0, 0)
 const upstreamOk = () => new Response(JSON.stringify({
   results: [{ symbol: 'PETR4', longName: 'Petrobras', regularMarketPrice: 41.2, regularMarketChangePercent: -1.3, marketCap: 123, secretField: 'x' }],
 }))
 
 function setup(over: Partial<Parameters<typeof createQuoteHandler>[0]> = {}) {
   const fetchImpl = vi.fn(async () => upstreamOk())
+  // listQuotes: false = a consulta individual (a que gasta a cota); o retrato do mercado tem testes próprios
   const handler = createQuoteHandler({
     brapiToken: 'SERVER_SECRET', projectId: PROJECT, verifyToken: async (t) => { if (t !== 'good') throw new Error('bad'); return 'uid-1' },
-    fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async () => {}, ...over,
+    fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async () => {}, listQuotes: false, ...over,
   })
   const call = (qs = '?ticker=PETR4', init: RequestInit = { headers: { Authorization: 'Bearer good' } }) =>
     handler(new Request(`https://app.test/api/quote${qs}`, init))
@@ -139,10 +142,10 @@ describe('proxy /api/quote', () => {
 
 describe('proxy /api/quote: cache e limite global', () => {
   it('a mesma cotação pedida de novo vem do cache até expirar (vale entre usuários)', async () => {
-    let t = 0
+    let t = OPEN
     const store = createMemoryStore(() => t)
     const fetchImpl = vi.fn(async () => upstreamOk())
-    const make = (uid: string) => createQuoteHandler({ brapiToken: 'S', projectId: PROJECT, verifyToken: async () => uid, fetchImpl: fetchImpl as unknown as typeof fetch, store, now: () => t })
+    const make = (uid: string) => createQuoteHandler({ brapiToken: 'S', projectId: PROJECT, verifyToken: async () => uid, fetchImpl: fetchImpl as unknown as typeof fetch, store, now: () => t, listQuotes: false })
     const ask = (h: ReturnType<typeof make>) => h(new Request('https://app.test/api/quote?ticker=PETR4', { headers: { Authorization: 'Bearer x' } }))
 
     const first = await ask(make('ana'))

@@ -7,7 +7,7 @@ import { RankedBars } from '@/components/ui/RankedBars'
 import { Button, Card, ErrorState, Field, inputClass, StatCard } from '@/components/ui/primitives'
 import { ASSET_CLASS_LABELS, assetCurrency, assetKey, INDEXER_LABELS, type Investment } from '@/db'
 import { cn } from '@/lib/cn'
-import { brDate, todayIso } from '@/lib/dates'
+import { brDate, savedAtLabel, todayIso } from '@/lib/dates'
 import { formatBRL, formatPct, formatQuantity } from '@/lib/format'
 import { blankMissing, optionalNumber, optionalText } from '@/lib/forms'
 import { formatMoney, roundMoney } from '@/lib/money'
@@ -68,7 +68,9 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
   const symbol = currency === 'USD' ? 'US$' : 'R$'
   const fixedBuy = assetClass === 'fixed-income' && kind === 'buy'
 
-  const failedQuotes = [...quotes.values()].filter((q) => q.isError)
+  // sem cotação nenhuma (o ativo vai pelo preço informado ou pelo custo) × com a última cotação salva no aparelho
+  const failedQuotes = [...quotes.values()].filter((q) => q.isLoadingError)
+  const staleQuotes = [...quotes.values()].filter((q) => q.isRefetchError)
   const allocation = allocationByClass(rows.map((r) => ({ assetClass: r.p.assetClass, value: r.value })))
   const unrealized = roundMoney(totalValue - totalCost)
   const salesById = new Map(ledger.sales.map((s) => [s.id, s]))
@@ -124,6 +126,10 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
         <ErrorState error={failedQuotes[0]?.error} onRetry={() => failedQuotes.forEach((q) => q.refetch())} compact>
           <p className="mt-1">Alguns ativos estão sendo exibidos pelo preço informado ou pelo custo.</p>
         </ErrorState>
+      )}
+      {staleQuotes.length > 0 && (
+        <ErrorState title="Não deu para atualizar as cotações agora" compact onRetry={() => staleQuotes.forEach((q) => q.refetch())}
+          hint={`Mostrando as últimas cotações salvas; a mais antiga foi salva ${savedAtLabel(Math.min(...staleQuotes.map((q) => q.dataUpdatedAt)))}.`} />
       )}
       {portfolio.seriesError && (
         <ErrorState error={portfolio.seriesError} onRetry={portfolio.retrySeries} compact>

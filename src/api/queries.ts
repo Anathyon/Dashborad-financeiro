@@ -6,6 +6,7 @@ import { fetchIndexHistory, fetchQuote, historyRange } from './brapi'
 import { fetchSgsLatest, fetchSgsRange, SGS, SGS_HISTORY, type HistorySeries } from './bcb'
 import { fetchCryptoQuote, fetchRates } from './currency'
 import { fetchNews, type NewsSource } from './news'
+import { savedQuery } from './saved'
 import type { Currency } from '@/lib/money'
 
 // A política de retry (shouldRetry) e o networkMode são definidos uma vez no QueryClient (App.tsx).
@@ -34,8 +35,9 @@ export const useNews = (source: NewsSource) =>
   useQuery({ queryKey: ['news', source.id], queryFn: () => fetchNews(source), staleTime: 10 * 60_000 })
 
 /**
- * Cotações valem 5 minutos no navegador. O plano da brapi tem cota mensal e entrega os dados com até 30 minutos de
- * atraso; o proxy guarda cada cotação por 15 minutos para todos os usuários.
+ * Cotações valem 5 minutos no navegador. O proxy tira as cotações de um retrato do mercado inteiro (sem gastar a cota
+ * da brapi), que vale 15 minutos para todos os usuários. A última cotação de cada ativo fica salva no aparelho: a tela
+ * abre com ela e atualiza por trás (ver saved.ts).
  */
 const QUOTE_STALE = 5 * 60_000
 
@@ -49,8 +51,7 @@ const quoteFetcher = (assetClass: AssetClass, ticker: string) =>
 /** Cotação de uma ação/FII da B3 (usada pela calculadora de preço justo). */
 export const useQuote = (ticker: string, enabled = true) =>
   useQuery({
-    queryKey: quoteKey('stock', ticker),
-    queryFn: () => quoteFetcher('stock', ticker),
+    ...savedQuery(quoteKey('stock', ticker), () => quoteFetcher('stock', ticker)),
     enabled: enabled && ticker.trim().length >= 4,
     staleTime: QUOTE_STALE,
   })
@@ -63,8 +64,7 @@ export function useQuotes(assets: { ticker: string; assetClass: AssetClass }[]) 
   const unique = [...new Map(assets.map((a) => [assetKey(a.assetClass, a.ticker), a])).values()]
   const results = useQueries({
     queries: unique.map(({ assetClass, ticker }) => ({
-      queryKey: quoteKey(assetClass, ticker),
-      queryFn: () => quoteFetcher(assetClass, ticker),
+      ...savedQuery(quoteKey(assetClass, ticker), () => quoteFetcher(assetClass, ticker)),
       staleTime: QUOTE_STALE,
     })),
   })

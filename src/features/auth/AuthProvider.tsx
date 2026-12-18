@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { recordConsent } from '@/features/legal/consent'
-import { setIdTokenGetter } from '@/lib/authToken'
+import { setIdTokenGetter, setUidGetter } from '@/lib/authToken'
 import { auth } from '@/lib/firebase'
 
 interface AuthContextValue {
@@ -39,7 +39,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setIdTokenGetter(async () => (await auth.currentUser?.getIdToken()) ?? null)
-    return () => setIdTokenGetter(null)
+    setUidGetter(() => auth.currentUser?.uid ?? null)
+    return () => { setIdTokenGetter(null); setUidGetter(null) }
   }, [])
 
   useEffect(

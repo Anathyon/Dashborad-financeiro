@@ -1,5 +1,5 @@
 import { setIdTokenGetter } from '@/lib/authToken'
-import { closingDates, fetchIndexHistory, fetchQuote, historyRange } from './brapi'
+import { closingDates, fetchIndexHistory, fetchQuote, historyRange, quoteApiBase } from './brapi'
 import { fetchSgsLatest, fetchSgsRange } from './bcb'
 import { fetchCryptoQuote, fetchRates } from './currency'
 import { fetchNews, NEWS_SOURCES } from './news'
@@ -53,6 +53,18 @@ describe('brapi (via proxy)', () => {
     vi.stubGlobal('fetch', f)
     await expect(fetchQuote('PETR4')).rejects.toMatchObject({ status: 401 })
     expect(f).not.toHaveBeenCalled()
+  })
+})
+
+describe('endereço do proxy (VITE_QUOTE_API_URL)', () => {
+  it('vazio ou fora do formato: o próprio site', () => {
+    for (const bad of [undefined, '', 'http://app.vercel.app', 'https://app.vercel.app/api', 'javascript:alert(1)', 'https://a b.com', '//app.vercel.app']) {
+      expect(quoteApiBase(bad)).toBe('')
+    }
+  })
+  it('endereço https sem caminho (a barra final é tirada)', () => {
+    expect(quoteApiBase(' https://dashborad-financeiro.vercel.app/ ')).toBe('https://dashborad-financeiro.vercel.app')
+    expect(quoteApiBase('https://api.exemplo.com.br:8443')).toBe('https://api.exemplo.com.br:8443')
   })
 })
 

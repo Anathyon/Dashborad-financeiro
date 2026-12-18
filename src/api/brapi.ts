@@ -28,6 +28,18 @@ export interface Quote {
   time?: string
 }
 
+/**
+ * Endereço do proxy: o próprio site (Vercel) ou, quando o app é servido por outro endereço (Firebase Hosting), o
+ * definido em VITE_QUOTE_API_URL (só https, sem caminho). Fora desse formato, vale o próprio site.
+ */
+export function quoteApiBase(raw: unknown): string {
+  const url = String(raw ?? '').trim().replace(/\/+$/, '')
+  return /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(url) ? url : ''
+}
+const QUOTE_API = `${quoteApiBase(import.meta.env.VITE_QUOTE_API_URL)}/api/quote`
+/** Endereço completo de um pedido ao proxy (`query` sem o "?"). */
+export const quoteUrl = (query: string) => `${QUOTE_API}?${query}`
+
 /** Cabeçalhos do proxy: o ID token do Firebase e, quando o App Check está ligado, o token dele. */
 export async function proxyHeaders(): Promise<Record<string, string>> {
   const [idToken, appCheckToken] = await Promise.all([getIdToken(), getAppCheckToken()])
@@ -38,7 +50,7 @@ export async function proxyHeaders(): Promise<Record<string, string>> {
 export async function fetchQuote(ticker: string): Promise<Quote> {
   const headers = await proxyHeaders()
   try {
-    return await fetchJson<Quote>(`/api/quote?ticker=${encodeURIComponent(ticker.trim().toUpperCase())}`, { headers })
+    return await fetchJson<Quote>(quoteUrl(`ticker=${encodeURIComponent(ticker.trim().toUpperCase())}`), { headers })
   } catch (e) {
     // o proxy responde 400 quando o código não tem formato de ticker da B3
     if (e instanceof HttpError && e.kind === 'http' && e.status === 400) throw new HttpError('symbol', 'Código de ativo inválido', 400)
@@ -61,7 +73,7 @@ export function historyRange(from: string, today: string): HistoryRange {
  */
 export async function fetchIndexHistory(index: 'IBOV', range: HistoryRange, today: string): Promise<{ date: string; close: number }[]> {
   const headers = await proxyHeaders()
-  const body = await fetchJson<{ points?: { date: string; close: number }[] }>(`/api/quote?index=${index}&range=${range}`, { headers })
+  const body = await fetchJson<{ points?: { date: string; close: number }[] }>(quoteUrl(`index=${index}&range=${range}`), { headers })
   return closingDates(body.points ?? [], today)
 }
 

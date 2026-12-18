@@ -2,8 +2,8 @@ import { ArrowLeft, Plus } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useSgsHistory } from '@/api/queries'
-import { PageHeader, Skeleton } from '@/components/ui/primitives'
-import { addYearsIso, brDate, todayIso } from '@/lib/dates'
+import { ErrorState, PageHeader, Skeleton } from '@/components/ui/primitives'
+import { addYearsIso, brDate, savedAtLabel, todayIso } from '@/lib/dates'
 import { formatBRL } from '@/lib/format'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import {
@@ -101,7 +101,10 @@ function AssetView({ code }: { code: string }) {
   const pe = price !== undefined ? ratio(price, a?.stats?.eps) : undefined
   const yearChange = dailyPoints ? returnSince(dailyPoints, addYearsIso(today, -1), false) : a?.stats?.yearChange
   const buyLink = `/investimentos?comprar=${code}${a?.kind === 'fii' ? '&classe=fii' : ''}`
-  const notFound = asset.isError && daily.isError
+  // sem nada para mostrar (nem o último dado salvo no aparelho): página de erro
+  const notFound = asset.isLoadingError && daily.isLoadingError
+  // a atualização falhou, mas o último dado salvo continua na tela (com a hora dele)
+  const staleSince = [asset, daily].filter((q) => q.isRefetchError).map((q) => q.dataUpdatedAt)
 
   if (notFound) {
     return (
@@ -140,6 +143,11 @@ function AssetView({ code }: { code: string }) {
           </Link>
         </div>
       </header>
+
+      {staleSince.length > 0 && (
+        <ErrorState title="Não deu para atualizar agora" hint={`Mostrando os dados salvos ${savedAtLabel(Math.min(...staleSince))}.`} compact
+          onRetry={() => { if (asset.isError) void asset.refetch(); if (daily.isError) void daily.refetch() }} />
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <div className="col-span-2 rounded-xl bg-surface p-4 ring-1 ring-slate-200 lg:col-span-1">
@@ -188,7 +196,7 @@ function AssetView({ code }: { code: string }) {
       </section>
 
       {asset.isPending ? <Skeleton className="h-64" />
-      : asset.isError ? <MarketError error={asset.error} onRetry={() => asset.refetch()} what="os fundamentos deste ativo" />
+      : asset.isLoadingError ? <MarketError error={asset.error} onRetry={() => asset.refetch()} what="os fundamentos deste ativo" />
       : a && derived && (
         <>
           <section id="rentabilidade" aria-label="Rentabilidade" className="scroll-mt-20">

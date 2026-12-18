@@ -16,7 +16,7 @@ export function PrivacyPage() {
       <ul>
         <li><strong>Conta:</strong> nome, e-mail e, se você entrar com o Google, o identificador da conta Google. A senha é guardada pelo Firebase Authentication de forma cifrada; nós não temos acesso a ela. Se você ativar a verificação em duas etapas, a chave do aplicativo autenticador também fica guardada pelo Firebase Authentication.</li>
         <li><strong>Dados que você registra:</strong> transações, contas e cartões, orçamentos, metas, recorrências, categorias, regras de importação, investimentos, proventos, preços informados, ativos favoritos e preços-alvo dos alertas. Extratos importados são lidos no seu navegador; só os lançamentos que você confirma são gravados.</li>
-        <li><strong>Preferências neste aparelho:</strong> tema, opções de acessibilidade, alertas dispensados e o cartão de primeiros passos ficam guardados só no armazenamento do seu navegador e não são enviados para nós. A leitura em voz alta usa a voz do próprio aparelho.</li>
+        <li><strong>Preferências neste aparelho:</strong> tema, opções de acessibilidade, alertas dispensados, o cartão de primeiros passos e os últimos dados de mercado que você consultou ficam guardados só no armazenamento do seu navegador e não são enviados para nós. A leitura em voz alta usa a voz do próprio aparelho.</li>
         <li><strong>Registro de aceite:</strong> a data em que você aceitou cada versão destes termos e desta política.</li>
         <li><strong>Dados técnicos:</strong> endereço IP, tipo de navegador e horário das requisições, registrados pelos provedores de hospedagem para segurança e funcionamento.</li>
       </ul>
@@ -50,7 +50,9 @@ export function PrivacyPage() {
       <h2>4. Dados guardados no seu aparelho</h2>
       <p>
         Para funcionar sem conexão, o navegador guarda uma cópia dos seus dados (IndexedDB do Firebase) e a sessão de login. Preferências
-        como tema, alertas dispensados e lembretes ficam no armazenamento local do navegador. Os arquivos do aplicativo instalado ficam no
+        como tema, alertas dispensados e lembretes ficam no armazenamento local do navegador, assim como os últimos dados públicos de mercado
+        que você consultou (cotações, gráficos e fundamentos), para as telas abrirem mais rápido e continuarem com a informação se a
+        atualização falhar. Os arquivos do aplicativo instalado ficam no
         cache do navegador e não contêm dados pessoais. Não usamos cookies de rastreamento. Ao sair da conta em um aparelho compartilhado,
         limpe os dados do site no navegador.
       </p>

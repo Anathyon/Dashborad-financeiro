@@ -16,6 +16,8 @@
     "test:visual": "firebase emulators:exec --only auth,firestore --project demo-e2e \"playwright test --config playwright.visual.config.ts\"",
     "test:visual:update": "firebase emulators:exec --only auth,firestore --project demo-e2e \"playwright test --config playwright.visual.config.ts --update-snapshots\"",
     "deploy": "firebase deploy --only firestore:rules",
+    "build:firebase": "tsc -b && vite build --mode firebase",
+    "deploy:hosting": "npm run build:firebase && firebase deploy --only hosting",
     "check": "tsc -b && npm run lint && vitest run && npm run test:rules && npm run build && npm run test:e2e"
   },
   "dependencies": {

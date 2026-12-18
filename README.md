@@ -60,6 +60,8 @@ Todas estão comentadas em [`.env.example`](.env.example). Resumo:
 | `QUOTE_GLOBAL_LIMIT_PER_MINUTE` | Consultas à brapi por minuto, somando todos (padrão 300). | Não |
 | `VITE_APPCHECK_SITE_KEY` (+ `VITE_APPCHECK_PROVIDER`) | Liga o Firebase App Check (reCAPTCHA Enterprise ou v3). | Sim |
 | `QUOTE_REQUIRE_APPCHECK` + `FIREBASE_PROJECT_NUMBER` | Exige o App Check também no proxy de cotações. | Não |
+| `QUOTE_ALLOWED_ORIGINS` | Outros endereços do app que podem chamar o proxy pelo navegador (CORS), separados por vírgula. Os do Firebase Hosting do projeto (`*.web.app` e `*.firebaseapp.com`) já entram sozinhos. | Não |
+| `VITE_QUOTE_API_URL` | Só no build do Firebase Hosting (já em [`.env.firebase`](.env.firebase)): endereço do proxy na Vercel. | Sim |
 | `VITE_ENABLE_TOTP` | Mostra a ativação da verificação em duas etapas. | Sim |
 | `VITE_SENTRY_DSN` | Relatório de erros no Sentry, sem dados pessoais. | Sim |
 | `VITE_VERCEL_ANALYTICS` | Web Analytics e Speed Insights da Vercel. | Sim |
@@ -69,17 +71,26 @@ Em desenvolvimento, o Vite serve `/api/quote` com a mesma lógica da função da
 Todo recurso opcional fica desligado enquanto a variável dele estiver vazia.
 
 **Cota da brapi.** O plano usado hoje permite **1.000 consultas por 30 dias** (janela móvel) e **uma consulta por vez**
-(pedidos simultâneos voltam com erro 429). Busca e explorador (`/api/quote/list`) não gastam essa cota. Para render o
-máximo, o proxy:
+(pedidos simultâneos voltam com erro 429). A lista de ativos (`/api/quote/list`, usada na busca e no explorador) não gasta
+essa cota. Para render o máximo, o proxy:
 
-- faz uma fila (uma consulta à brapi de cada vez) e tenta de novo depois de um 429, com espera de 0,5 s e 1,5 s;
+- tira as **cotações** (carteira, favoritos, alertas, calculadora) de um retrato do mercado inteiro feito com a lista:
+  2 consultas sem cota a cada 15 min, para todos os ativos. Só um ativo fora da lista vai à consulta individual;
 - guarda cada resposta para todos os usuários: cotação 15 min (o plano entrega com até 30 min de atraso), histórico
   diário 30 min, histórico mensal e fundamentos 6 h, busca 1 h, explorador 10 min;
+- **com o pregão fechado** (dias úteis antes das 10h e depois das 19h, horário de Brasília, e fins de semana), guarda o
+  que acompanha o preço até a próxima abertura. Feriados não entram: nesses dias o cache só dura menos do que poderia;
 - monta a página de um ativo com só duas consultas (fundamentos + histórico mensal numa, o diário de 1 ano na outra);
+  FIIs gastam até duas a mais (indicadores e imóveis);
+- faz uma fila (uma consulta à brapi de cada vez) e tenta de novo depois de um 429, com espera de 0,5 s e 1,5 s;
 - avisa no log da função quando restam 100 consultas ou menos.
 
-Sem o Redis da Upstash, esse cache vale por instância da função (cada instância nova consulta de novo). Com muitos
-usuários, configure o `KV_*` ou passe para um plano maior.
+No navegador, o último resultado de cada consulta de mercado fica salvo no aparelho (separado por usuário, por até 7
+dias): a tela abre na hora com ele e atualiza por trás; se a atualização falhar, ele continua na tela com a hora em que
+foi salvo.
+
+Sem o Redis da Upstash, o cache do proxy vale por instância da função (cada instância nova consulta de novo). É a
+configuração que mais economiza cota: Vercel → *Marketplace* → *Upstash for Redis* (o plano gratuito basta).
 
 ### Firebase: o que configurar no console
 
@@ -130,6 +141,8 @@ usuários, configure o `KV_*` ou passe para um plano maior.
 | `npm run test:visual` | Regressão visual das telas principais (veja abaixo) |
 | `npm run check` | Tipos, lint, unitários, regras, build e e2e, em sequência — rode antes de publicar |
 | `npm run deploy` | Publica as regras do Firestore (`firestore.rules`) |
+| `npm run build:firebase` | Build para o Firebase Hosting (consultas de mercado no proxy da Vercel) |
+| `npm run deploy:hosting` | Build do Firebase e publicação no Firebase Hosting |
 
 Os testes de regras e e2e usam os **emuladores** do Firebase (nenhum dado real é tocado), exigem **Java 21+** e usam a
 porta 8080 — não rode os dois ao mesmo tempo. Na primeira vez, instale o navegador: `npx playwright install chromium`.
@@ -148,6 +161,13 @@ A ordem importa: **publique as regras antes do app**. As regras antigas recusam 
 2. **Vercel**: importe o repositório (o `vercel.json` já configura rewrites da SPA, cabeçalhos de segurança, CSP,
    cache imutável de `/assets` e o service worker). Cadastre as variáveis de ambiente.
 3. No Firebase Console → Authentication → Settings → Authorized domains, inclua o domínio da Vercel.
+4. **Firebase Hosting** (segundo endereço, opcional): depois que a Vercel estiver no ar com a versão atual, rode
+   `npm run deploy:hosting`. O site sai em `https://<projeto>.web.app` com os mesmos cabeçalhos de segurança
+   (`firebase.json`; um teste confere que continuam iguais aos do `vercel.json`). O Firebase Hosting só serve arquivos:
+   as consultas de mercado vão ao proxy da Vercel (`VITE_QUOTE_API_URL` em `.env.firebase`), que aceita esses endereços
+   por CORS. Assim o token da brapi fica só na Vercel, o cache e a cota não se dividem e não é preciso o plano Blaze.
+   Esse deploy não é automático: rode o comando a cada versão nova (ou configure um GitHub Action com uma conta de
+   serviço). Se o App Check estiver ligado, inclua o domínio `web.app` na chave do reCAPTCHA.
 
 Mudanças desta versão que exigem as regras novas: aceite dos termos (`consents`), regras de importação (`importRules`),
 proventos (`dividends`), preços informados (`prices`), fotografias da carteira (`snapshots`), os novos campos de

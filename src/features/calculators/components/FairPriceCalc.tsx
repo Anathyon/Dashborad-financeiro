@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuote } from '@/api/queries'
 import { Button, Card, ErrorState, Field, inputClass, NumberField } from '@/components/ui/primitives'
+import { savedAtLabel } from '@/lib/dates'
 import { formatBRL, formatPct } from '@/lib/format'
 import { bazinCeilingPrice, gordonPrice, grahamFairPrice, marginOfSafety } from '../lib/fair-price'
 import { Empty, Stats } from './Result'
@@ -48,8 +49,8 @@ export function FairPriceCalc() {
           <Button type="button" variant="ghost" onClick={() => { setLookup(ticker.trim()); if (ticker.trim() === lookup && quote.data) fillPrice() }}>Buscar</Button>
         </div>
         {lookup && quote.isFetching && <p className="text-xs text-slate-500">Buscando cotação…</p>}
-        {quote.isError && <ErrorState error={quote.error} compact onRetry={() => quote.refetch()}><p className="mt-1">Você pode digitar a cotação manualmente acima.</p></ErrorState>}
-        {quote.data && <p className="text-sm">{quote.data.symbol}: <strong>{formatBRL(quote.data.price)}</strong> <button type="button" className="ml-2 text-brand-700 underline" onClick={fillPrice}>usar</button></p>}
+        {quote.isLoadingError && <ErrorState error={quote.error} compact onRetry={() => quote.refetch()}><p className="mt-1">Você pode digitar a cotação manualmente acima.</p></ErrorState>}
+        {quote.data && <p className="text-sm">{quote.data.symbol}: <strong>{formatBRL(quote.data.price)}</strong>{quote.isRefetchError && <span className="text-xs text-slate-500"> (cotação salva {savedAtLabel(quote.dataUpdatedAt)}; não deu para atualizar)</span>} <button type="button" className="ml-2 text-brand-700 underline" onClick={fillPrice}>usar</button></p>}
       </Card>
 
       <div className="space-y-4 lg:col-span-2">

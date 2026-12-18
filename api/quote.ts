@@ -6,13 +6,17 @@
  * Firebase Auth e aplicamos limite de requisições por usuário e um limite global de consultas ao provedor.
  *
  * Pedidos aceitos (GET /api/quote):
- *   ?ticker=PETR4                     cotação (cache de 15 min)
+ *   ?ticker=PETR4                     cotação (do retrato do mercado, sem gastar a cota; cache de 15 min no pregão)
  *   ?index=IBOV&range=1y              fechamentos mensais de um índice (comparação da carteira)
  *   ?history=PETR4&range=1y           gráfico de um ativo ou índice (1mo, 6mo, ytd, 1y, 5y, max)
  *   ?asset=PETR4                      fundamentos, DRE, balanço, proventos e, para FIIs, indicadores e vacância
  *   ?list=search&q=itau               busca de ativos
  *   ?list=browse&category=acoes&sort=volume&page=1   explorador (acoes, fiis, etfs, bdrs × volume, gainers, losers, marketcap)
  * Respostas ficam em cache (de 10 min a 6 h, conforme o dado) para várias pessoas não gastarem a cota com o mesmo pedido.
+ * Com o pregão fechado (noite e fim de semana), o que acompanha o preço fica guardado até a próxima abertura.
+ * Cotações saem de um retrato do mercado inteiro tirado da lista da brapi (2 consultas que não gastam a cota, a cada
+ * 15 min); só um ativo fora da lista vai à consulta individual, que gasta.
+ * CORS: só para os endereços do Firebase Hosting do projeto (e os de QUOTE_ALLOWED_ORIGINS), que servem o mesmo app.
  * Com QUOTE_REQUIRE_APPCHECK=true e FIREBASE_PROJECT_NUMBER, exige também um token do Firebase App Check
  * (cabeçalho X-Firebase-AppCheck), que só o app aberto no navegador consegue obter.
  *
@@ -156,6 +160,10 @@ export interface QuoteDeps {
   globalLimitPerMinute?: number
   /** onde ficam contadores e cache; padrão: memória da instância */
   store?: SharedStore
+  /** cotações pelo retrato do mercado (lista da brapi, sem cota); desligado, toda cotação é uma consulta individual */
+  listQuotes?: boolean
+  /** outros endereços do app (ex.: Firebase Hosting) que podem chamar o proxy pelo navegador (CORS) */
+  allowedOrigins?: readonly string[]
   now?: () => number
   /** espera entre tentativas (os testes trocam por uma que não espera) */
   sleep?: (ms: number) => Promise<void>
@@ -200,6 +208,46 @@ const QUOTA_WARNING = 100
  */
 const MOVERS_POOL = 200
 export const MOVERS_MIN_TRADED = 500_000
+/** Itens por página no retrato do mercado (o máximo da brapi; o mercado inteiro cabe em 2 páginas). */
+const SNAPSHOT_PAGE = 2000
+const SNAPSHOT_KEY = 'quote:snap'
+
+/**
+ * Pregão da B3 com folga, no horário de Brasília (UTC−3 o ano todo desde 2019): dias úteis, das 10h às 19h. A brapi
+ * entrega com até 30 min de atraso, então o último preço do dia chega lá pelas 18h30. Feriados não entram: nesses
+ * dias o cache só dura menos do que poderia.
+ */
+const BRT_OFFSET_MS = -3 * 3600_000
+const MARKET_OPEN_MIN = 10 * 60
+const MARKET_CLOSE_MIN = 19 * 60
+
+/**
+ * Quantos segundos guardar um dado que acompanha o preço. Pregão aberto: `ttl` (com `aligned`, só até o fim da janela
+ * de `ttl` segundos do relógio, como :00, :15, :30 e :45, para o que sai de um mesmo retrato vencer junto). Pregão
+ * fechado: até a próxima abertura, porque à noite e no fim de semana o preço não muda.
+ */
+export function marketTtl(nowMs: number, ttl: number, aligned = false): number {
+  const local = new Date(nowMs + BRT_OFFSET_MS)
+  const day = local.getUTCDay()
+  const minutes = local.getUTCHours() * 60 + local.getUTCMinutes()
+  const weekday = day >= 1 && day <= 5
+  if (weekday && minutes >= MARKET_OPEN_MIN && minutes < MARKET_CLOSE_MIN) {
+    return aligned ? Math.max(60, ttl - (Math.floor(nowMs / 1000) % ttl)) : ttl
+  }
+  const open = new Date(local)
+  open.setUTCHours(MARKET_OPEN_MIN / 60, 0, 0, 0)
+  if (!weekday || minutes >= MARKET_CLOSE_MIN) {
+    do open.setUTCDate(open.getUTCDate() + 1)
+    while (open.getUTCDay() === 0 || open.getUTCDay() === 6)
+  }
+  return Math.max(60, Math.ceil((open.getTime() - local.getTime()) / 1000))
+}
+
+/** Dado que muda pouco (fundamentos, histórico mensal): `ttl`, ou mais, se o pregão só abrir depois disso. */
+const slowTtl = (nowMs: number, ttl: number) => Math.max(ttl, marketTtl(nowMs, ttl))
+
+/** Endereços de origem aceitos no CORS: só https, sem caminho. */
+const ORIGIN_RE = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/
 
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -458,7 +506,7 @@ export function normalizeListItems(raw: unknown): ListItem[] {
 // ---------------------------------------------------------------------------------------------
 // Pedidos aceitos (tudo vem de listas fechadas ou de formatos conferidos)
 // ---------------------------------------------------------------------------------------------
-type Mode =
+export type Mode =
   | { kind: 'quote'; ticker: string }
   | { kind: 'index'; index: string; symbol: string; range: string }
   | { kind: 'history'; ticker: string; symbol: string; range: string; interval: string }
@@ -507,17 +555,20 @@ function parseMode(params: URLSearchParams): Mode | { error: string } {
   return TICKER_RE.test(ticker) ? { kind: 'quote', ticker } : { error: 'invalid_ticker' }
 }
 
-function cachePlan(mode: Mode): { key: string; ttl: number; browserMaxAge: number } {
+/** Chave e validade de cada pedido no cache do servidor (s), e quanto o navegador pode guardar a resposta. */
+export function cachePlan(mode: Mode, nowMs: number): { key: string; ttl: number; browserMaxAge: number } {
   switch (mode.kind) {
-    case 'quote': return { key: `quote:q:${mode.ticker}`, ttl: CACHE_TTL.quote, browserMaxAge: 300 }
-    case 'index': return { key: `quote:h:${mode.index}:${mode.range}`, ttl: CACHE_TTL.history, browserMaxAge: 3600 }
+    // a cotação vence junto com o retrato do mercado de onde ela sai
+    case 'quote': return { key: `quote:q:${mode.ticker}`, ttl: marketTtl(nowMs, CACHE_TTL.quote, true), browserMaxAge: 300 }
+    case 'index': return { key: `quote:h:${mode.index}:${mode.range}`, ttl: slowTtl(nowMs, CACHE_TTL.history), browserMaxAge: 3600 }
     case 'history': {
       const daily = mode.interval === '1d'
-      return { key: `quote:c:${mode.ticker}:${mode.range}`, ttl: daily ? CACHE_TTL.historyDaily : CACHE_TTL.history, browserMaxAge: daily ? 900 : 3600 }
+      const ttl = daily ? marketTtl(nowMs, CACHE_TTL.historyDaily) : slowTtl(nowMs, CACHE_TTL.history)
+      return { key: `quote:c:${mode.ticker}:${mode.range}`, ttl, browserMaxAge: daily ? 900 : 3600 }
     }
-    case 'asset': return { key: `quote:a:${mode.ticker}`, ttl: CACHE_TTL.asset, browserMaxAge: 1800 }
+    case 'asset': return { key: `quote:a:${mode.ticker}`, ttl: slowTtl(nowMs, CACHE_TTL.asset), browserMaxAge: 1800 }
     case 'search': return { key: `quote:s:${mode.q.toLowerCase()}`, ttl: CACHE_TTL.search, browserMaxAge: 600 }
-    case 'browse': return { key: `quote:l:${mode.category}:${mode.sort}:${mode.page}`, ttl: CACHE_TTL.browse, browserMaxAge: 300 }
+    case 'browse': return { key: `quote:l:${mode.category}:${mode.sort}:${mode.page}`, ttl: marketTtl(nowMs, CACHE_TTL.browse), browserMaxAge: 300 }
   }
 }
 
@@ -602,9 +653,70 @@ export function createQuoteHandler(deps: QuoteDeps) {
   }
   const firstResult = (body: Raw | null) => firstOf(body, 'results')
 
+  /**
+   * Retrato do mercado: preço e variação do dia de todos os ativos, pela lista da brapi (que não gasta a cota). Fica
+   * no cache compartilhado até o fim da janela de 15 min e, já lido, na memória da instância até a mesma hora.
+   * Pedidos simultâneos esperam a mesma busca. Se alguma página falhar, não há retrato (e nada vai para o cache).
+   */
+  type Snapshot = Map<string, QuoteBody>
+  let snapshotMemo: { until: number; items: Snapshot } | undefined
+  let snapshotLoading: Promise<Snapshot | undefined> | undefined
+
+  const toSnapshot = (items: readonly ListItem[]): Snapshot => {
+    const map: Snapshot = new Map()
+    for (const i of items) {
+      if (i.price === undefined || i.price <= 0) continue
+      map.set(i.symbol, compact({ symbol: i.symbol, name: i.name, price: i.price, changePct: i.changePct ?? 0, logo: i.logo }))
+    }
+    return map
+  }
+
+  const readSnapshot = (cached: string | null | undefined): Snapshot | undefined => {
+    if (!cached) return undefined
+    try { return new Map(Object.entries(JSON.parse(cached) as Record<string, QuoteBody>)) } catch { return undefined }
+  }
+
+  const fetchSnapshot = async (page = 1, acc: ListItem[] = []): Promise<ListItem[] | undefined> => {
+    const body = await upstream(`/api/quote/list?limit=${SNAPSHOT_PAGE}&page=${page}&sortBy=volume&sortOrder=desc`, { optional: true })
+    const stocks = body?.stocks
+    if (!Array.isArray(stocks)) return undefined
+    const items = normalizeListItems(stocks)
+    const all = [...acc, ...items]
+    const pages = Math.min(num(body?.totalPages) ?? 1, 5)
+    return page < pages ? fetchSnapshot(page + 1, all) : all
+  }
+
+  async function marketSnapshot(): Promise<Snapshot | undefined> {
+    const t = now()
+    if (snapshotMemo && snapshotMemo.until > t) return snapshotMemo.items
+    snapshotLoading ??= (async () => {
+      try {
+        const ttl = marketTtl(t, CACHE_TTL.quote, true)
+        let items = readSnapshot(await safe(store.get(SNAPSHOT_KEY)))
+        if (!items) {
+          const list = await fetchSnapshot()
+          if (list?.length) {
+            items = toSnapshot(list)
+            await safe(store.set(SNAPSHOT_KEY, JSON.stringify(Object.fromEntries(items)), ttl))
+          }
+        }
+        if (items) snapshotMemo = { until: t + ttl * 1000, items }
+        return items
+      } finally {
+        snapshotLoading = undefined
+      }
+    })()
+    return snapshotLoading
+  }
+
   async function load(mode: Mode): Promise<unknown> {
     switch (mode.kind) {
       case 'quote': {
+        if (deps.listQuotes ?? true) {
+          const fromList = (await marketSnapshot())?.get(mode.ticker)
+          if (fromList) return fromList
+        }
+        // fora da lista (ou sem retrato agora): a consulta individual, que gasta a cota
         const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}`))
         const quote = r && normalizeQuote(r, mode.ticker)
         if (!quote) throw new ProxyError(404, 'not_found')
@@ -664,7 +776,28 @@ export function createQuoteHandler(deps: QuoteDeps) {
     }
   }
 
+  // CORS: o app servido por outro endereço (Firebase Hosting) chama este proxy pelo navegador
+  const origins = new Set((deps.allowedOrigins ?? []).filter((o) => ORIGIN_RE.test(o)))
+  const corsFor = (request: Request): Record<string, string> | undefined => {
+    const origin = request.headers.get('origin')
+    return origin && origins.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : undefined
+  }
+
   return async function handle(request: Request): Promise<Response> {
+    const cors = corsFor(request)
+    if (request.method === 'OPTIONS') {
+      if (!cors) return json({ error: 'origin_not_allowed' }, 403)
+      return new Response(null, {
+        status: 204,
+        headers: { ...cors, 'Access-Control-Allow-Methods': 'GET', 'Access-Control-Allow-Headers': 'Authorization, X-Firebase-AppCheck', 'Access-Control-Max-Age': '86400' },
+      })
+    }
+    const res = await route(request)
+    if (cors) for (const [k, v] of Object.entries(cors)) res.headers.set(k, v)
+    return res
+  }
+
+  async function route(request: Request): Promise<Response> {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' })
 
     // 1) autenticação
@@ -696,7 +829,7 @@ export function createQuoteHandler(deps: QuoteDeps) {
     if (mine !== undefined && mine > limit) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' })
 
     // 4) cache: o mesmo pedido feito por várias pessoas só vai ao provedor uma vez por período
-    const plan = cachePlan(mode)
+    const plan = cachePlan(mode, now())
     const browserCache = { 'Cache-Control': `private, max-age=${plan.browserMaxAge}` }
     const cached = await safe(store.get(plan.key))
     if (cached) return json(JSON.parse(cached), 200, { ...browserCache, 'X-Cache': 'HIT' })
@@ -718,9 +851,15 @@ export function createQuoteHandler(deps: QuoteDeps) {
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {}
 const kvUrl = env.KV_REST_API_URL ?? env.UPSTASH_REDIS_REST_URL
 const kvToken = env.KV_REST_API_TOKEN ?? env.UPSTASH_REDIS_REST_TOKEN
+const projectId = env.FIREBASE_PROJECT_ID ?? env.VITE_FIREBASE_PROJECT_ID
 const handler = createQuoteHandler({
   brapiToken: env.BRAPI_TOKEN,
-  projectId: env.FIREBASE_PROJECT_ID ?? env.VITE_FIREBASE_PROJECT_ID,
+  projectId,
+  // Firebase Hosting do mesmo projeto, mais os endereços extras (separados por vírgula)
+  allowedOrigins: [
+    ...(projectId ? [`https://${projectId}.web.app`, `https://${projectId}.firebaseapp.com`] : []),
+    ...(env.QUOTE_ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean),
+  ],
   store: kvUrl && kvToken ? createRedisRestStore(kvUrl, kvToken) : undefined,
   globalLimitPerMinute: Number(env.QUOTE_GLOBAL_LIMIT_PER_MINUTE) || undefined,
   requireAppCheck: env.QUOTE_REQUIRE_APPCHECK === 'true',
@@ -728,4 +867,5 @@ const handler = createQuoteHandler({
 })
 
 export function GET(request: Request) { return handler(request) }
+export function OPTIONS(request: Request) { return handler(request) }
 export function POST() { return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' }) }

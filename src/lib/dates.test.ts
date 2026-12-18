@@ -1,6 +1,13 @@
-import { addDaysIso, addMonthsIso, addYearsIso, brDate, clampDate, daysBetween, isIsoDateString, todayIso, yearMonth } from './dates'
+import { addDaysIso, addMonthsIso, addYearsIso, brDate, clampDate, daysBetween, isIsoDateString, savedAtLabel, todayIso, yearMonth } from './dates'
 
 describe('dates', () => {
+  it('diz quando um dado foi salvo: hoje, ontem ou a data', () => {
+    const now = new Date(2026, 11, 18, 16, 40)
+    expect(savedAtLabel(new Date(2026, 11, 18, 9, 5).getTime(), now)).toBe('hoje às 09:05')
+    expect(savedAtLabel(new Date(2026, 11, 17, 18, 30).getTime(), now)).toBe('ontem às 18:30')
+    expect(savedAtLabel(new Date(2026, 11, 15, 16, 30).getTime(), now)).toBe('em 15/12 às 16:30')
+    expect(savedAtLabel(new Date(2026, 11, 31, 23, 0).getTime(), new Date(2027, 0, 1, 8, 0))).toBe('ontem às 23:00')
+  })
   it('formata e converte', () => {
     expect(brDate('2026-12-03')).toBe('03/12/2026')
     expect(todayIso(new Date(2026, 11, 3, 23, 59))).toBe('2026-12-03')

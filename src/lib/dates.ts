@@ -10,6 +10,17 @@ export const todayIso = (now = new Date()) => toIso(now)
 /** "2026-12-03" → "03/12/2026" */
 export const brDate = (iso: string) => iso.split('-').reverse().join('/')
 
+/** Quando um dado foi salvo (milissegundos): "hoje às 16:30", "ontem às 09:05" ou "em 15/12 às 16:30". */
+export function savedAtLabel(ms: number, now = new Date()): string {
+  const d = new Date(ms)
+  const time = format(d, 'HH:mm')
+  const day = toIso(d)
+  const today = toIso(now)
+  if (day === today) return `hoje às ${time}`
+  if (day === toIso(addDays(now, -1))) return `ontem às ${time}`
+  return `em ${format(d, 'dd/MM')} às ${time}`
+}
+
 export const addDaysIso = (iso: string, n: number) => toIso(addDays(parseISO(iso), n))
 /** Soma meses sem estourar o fim do mês: 31/01 + 1 mês = 28/02 (ou 29/02 em ano bissexto). */
 export const addMonthsIso = (iso: string, n: number) => toIso(addMonths(parseISO(iso), n))

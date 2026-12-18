@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { browseAssets, fetchAsset, fetchHistory, isSearchable, searchAssets, type BrowseCategory, type BrowseSort, type ChartRange } from '@/api/market'
+import { savedQuery } from '@/api/saved'
 import type { Investment, WatchItem } from '@/db'
 import { HttpError, shouldRetry } from '@/lib/http'
 import { buildLedger } from '@/features/investments/positions'
@@ -20,10 +21,13 @@ const marketRetry = (failures: number, error: unknown) =>
   error instanceof HttpError && error.status === 429 ? failures < 1 : shouldRetry(failures, error)
 const marketRetryDelay = (failures: number) => 2500 * (failures + 1)
 
-/** Fundamentos, proventos e resultados (mudam pouco: o proxy guarda por 6 horas). */
+/**
+ * Fundamentos, proventos e resultados (mudam pouco: o proxy guarda por 6 horas). Ficam salvos no aparelho, como o
+ * histórico e o explorador: a página abre com o último dado visto e atualiza por trás (ver saved.ts).
+ */
 export function useAsset(ticker: string) {
   const code = normalizeTicker(ticker)
-  return useQuery({ queryKey: ['asset', code], queryFn: () => fetchAsset(code), enabled: isTicker(code), staleTime: 6 * HOUR, retry: marketRetry, retryDelay: marketRetryDelay })
+  return useQuery({ ...savedQuery(['asset', code], () => fetchAsset(code)), enabled: isTicker(code), staleTime: 6 * HOUR, retry: marketRetry, retryDelay: marketRetryDelay })
 }
 
 /** Histórico de preços. Ao trocar o período, o gráfico anterior fica na tela até o novo chegar (só do mesmo ativo). */
@@ -31,8 +35,7 @@ export function useAssetHistory(ticker: string, range: ChartRange, enabled = tru
   const code = normalizeTicker(ticker)
   const daily = range !== '5y' && range !== 'max'
   return useQuery({
-    queryKey: ['asset-history', code, range],
-    queryFn: () => fetchHistory(code, range),
+    ...savedQuery(['asset-history', code, range], () => fetchHistory(code, range)),
     enabled: enabled && isTicker(code),
     staleTime: daily ? HOUR / 2 : 6 * HOUR,
     retry: marketRetry,
@@ -67,8 +70,7 @@ export function useAssetSearch(text: string) {
 /** Explorador do mercado: categoria, ordem e página. A página anterior fica até a nova chegar. */
 export const useBrowse = (category: BrowseCategory, sort: BrowseSort, page: number) =>
   useQuery({
-    queryKey: ['browse', category, sort, page],
-    queryFn: () => browseAssets(category, sort, page),
+    ...savedQuery(['browse', category, sort, page], () => browseAssets(category, sort, page)),
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
   })
