@@ -12,7 +12,7 @@ export function Card({ title, action, children, className }: { title?: string; a
   return (
     <section className={cn('rounded-xl bg-surface p-5 ring-1 ring-slate-200', className)}>
       {(title || action) && (
-        <header className="mb-4 flex items-center justify-between gap-2">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {title && <h2 className="font-semibold">{title}</h2>}
           {action}
         </header>

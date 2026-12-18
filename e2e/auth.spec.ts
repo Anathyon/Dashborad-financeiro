@@ -120,9 +120,11 @@ test('título da aba e marcos de navegação acompanham a tela', async ({ page }
   await page.goto('/login')
   await expect(page).toHaveTitle('Entrar · FinDash')
   await expect(page.getByRole('main')).toBeVisible()
-  await expect(page.getByRole('heading', { level: 1, name: 'FinDash' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta' })).toBeVisible()
+  await expect(page.getByRole('form', { name: 'Entre na sua conta' })).toBeVisible()
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
   await expect(page).toHaveTitle('Criar conta · FinDash')
+  await expect(page.getByRole('heading', { level: 1, name: 'Crie sua conta gratuita' })).toBeVisible()
 })
 
 test('cada usuário só vê os próprios dados', async ({ page, browser }) => {

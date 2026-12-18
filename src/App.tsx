@@ -9,6 +9,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
+import { A11yLayer } from '@/features/a11y/A11yPanel'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -49,6 +50,8 @@ const router = createBrowserRouter([
           { path: 'contas', ...lazyPage(() => import('@/features/accounts/AccountsPage'), 'AccountsPage') },
           { path: 'planejamento', ...lazyPage(() => import('@/features/planning/PlanningPage'), 'PlanningPage') },
           { path: 'investimentos', ...lazyPage(() => import('@/features/investments/InvestmentsPage'), 'InvestmentsPage') },
+          { path: 'mercado', ...lazyPage(() => import('@/features/market/MarketPage'), 'MarketPage') },
+          { path: 'ativos/:ticker', ...lazyPage(() => import('@/features/market/AssetPage'), 'AssetPage') },
           { path: 'noticias', ...lazyPage(() => import('@/features/news/NewsPage'), 'NewsPage') },
           { path: 'relatorios', ...lazyPage(() => import('@/features/reports/ReportsPage'), 'ReportsPage') },
           { path: 'calculadoras', ...lazyPage(() => import('@/features/calculators/CalculatorsPage'), 'CalculatorsPage') },
@@ -64,7 +67,7 @@ const router = createBrowserRouter([
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ErrorBoundary><AuthProvider><RouterProvider router={router} /></AuthProvider></ErrorBoundary>
+      <ErrorBoundary><AuthProvider><RouterProvider router={router} /></AuthProvider><A11yLayer /></ErrorBoundary>
     </QueryClientProvider>
   )
 }

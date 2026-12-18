@@ -1,4 +1,5 @@
 import { CircleDollarSign } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { ASSET_CLASS_LABELS } from '@/db'
 import { cn } from '@/lib/cn'
 import { brDate } from '@/lib/dates'
@@ -42,7 +43,10 @@ export function PositionsTable({ rows, onPrice }: { rows: PortfolioRow[]; onPric
             return (
               <tr key={p.key}>
                 <td className="py-3 pr-3 sm:pr-4">
-                  <span className="font-semibold">{p.ticker}</span> <span className="text-xs text-slate-500">{ASSET_CLASS_LABELS[p.assetClass]}</span>
+                  {(p.assetClass === 'stock' || p.assetClass === 'fii') && /^[A-Z0-9]{4,10}$/.test(p.ticker)
+                    ? <Link to={`/ativos/${p.ticker}`} title={`Ver dados de ${p.ticker} no mercado`} className="font-semibold text-brand-700 underline-offset-2 hover:underline">{p.ticker}</Link>
+                    : <span className="font-semibold">{p.ticker}</span>}{' '}
+                  <span className="text-xs text-slate-500">{ASSET_CLASS_LABELS[p.assetClass]}</span>
                   {p.fixed && <span className="block text-xs text-slate-500">{describeTerms(p.fixed)}</span>}
                   {/* no celular as colunas de preço médio e preço atual saem da tabela (que rolaria para o lado e esconderia o resultado) e vêm aqui */}
                   <span className="mt-0.5 block text-xs text-slate-500 sm:hidden">PM {formatMoney(p.averagePrice, p.currency)}</span>

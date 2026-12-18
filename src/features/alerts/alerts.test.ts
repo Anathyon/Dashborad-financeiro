@@ -1,7 +1,7 @@
 import type { Account, Budget, Investment, Recurring, Transaction, Transfer } from '@/db'
 import { buildLedger } from '@/features/investments/positions'
 import { budgetRows } from '@/features/planning/budgets'
-import { budgetAlerts, darfAlerts, invoiceAlerts, maturityAlerts, recurringAlerts, relativeDay, sortAlerts, type Alert } from './alerts'
+import { budgetAlerts, darfAlerts, invoiceAlerts, maturityAlerts, priceAlerts, recurringAlerts, relativeDay, sortAlerts, type Alert } from './alerts'
 import { reminderContent } from './reminders'
 
 const nb = (s: string) => s.replace(/(R\$|US\$) /g, '$1 ')
@@ -130,5 +130,31 @@ describe('sortAlerts e lembrete', () => {
     expect(reminderContent([a({ title: 'Um' })])).toEqual({ title: 'FinDash: 1 alerta', body: '• Um' })
     const many = reminderContent(['A', 'B', 'C', 'D', 'E'].map((title) => a({ title })))
     expect(many).toEqual({ title: 'FinDash: 5 alertas', body: '• A\n• B\n• C\n+ 2 no app' })
+  })
+})
+
+describe('priceAlerts', () => {
+  const items = [
+    { id: 'PETR4', target: 30, direction: 'below' as const },
+    { id: 'ITUB4', target: 40, direction: 'above' as const },
+    { id: 'WEGE3', target: 50, direction: 'above' as const },
+    { id: 'VALE3' }, // favorito sem alvo
+    { id: 'HGLG11', target: 150, direction: 'below' as const }, // sem cotação
+  ]
+  const prices = new Map([['PETR4', 29.5], ['ITUB4', 40], ['WEGE3', 49.99], ['VALE3', 1]])
+
+  it('avisa quem cruzou o alvo (inclusive no valor exato) e ignora quem não tem alvo ou cotação', () => {
+    const alerts = priceAlerts(items, prices)
+    expect(alerts.map((a) => [a.id, a.title, a.to])).toEqual([
+      ['price:PETR4:below:30', 'PETR4 caiu abaixo de R$\u00a030,00', '/ativos/PETR4'],
+      ['price:ITUB4:above:40', 'ITUB4 subiu acima de R$\u00a040,00', '/ativos/ITUB4'],
+    ])
+    expect(alerts[0]).toMatchObject({ kind: 'price', level: 'warning', detail: 'Cotação de R$\u00a029,50 · seu preço-alvo foi atingido' })
+  })
+
+  it('o id muda com o alvo: dispensar um aviso não esconde o próximo alvo', () => {
+    const [a] = priceAlerts([{ id: 'PETR4', target: 30, direction: 'below' }], prices)
+    const [b] = priceAlerts([{ id: 'PETR4', target: 31, direction: 'below' }], prices)
+    expect(a!.id).not.toBe(b!.id)
   })
 })

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Budget, Investment, Recurring, Transaction, Transfer } from '@/db'
+import { useQuotes } from '@/api/queries'
+import { assetKey, type Budget, type Investment, type Recurring, type Transaction, type Transfer, type WatchItem } from '@/db'
 import { useAccounts } from '@/features/accounts/useAccounts'
 import { buildLedger } from '@/features/investments/positions'
 import { budgetRows } from '@/features/planning/budgets'
@@ -8,7 +9,7 @@ import { monthKey } from '@/features/transactions/summary'
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider'
 import { todayIso } from '@/lib/dates'
 import { useCollection } from '@/lib/useCollection'
-import { budgetAlerts, darfAlerts, invoiceAlerts, maturityAlerts, recurringAlerts, sortAlerts, type Alert } from './alerts'
+import { budgetAlerts, darfAlerts, invoiceAlerts, maturityAlerts, priceAlerts, recurringAlerts, sortAlerts, type Alert } from './alerts'
 import { lastReminder, readDismissed, remindersEnabled, setLastReminder, setRemindersEnabled, writeDismissed } from './prefs'
 import { reminderPermission, requestReminderPermission, showReminder, type ReminderPermission } from './reminders'
 
@@ -34,10 +35,18 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
   const budgets = useCollection<Budget>('budgets')
   const recurring = useCollection<Recurring>('recurring')
   const investments = useCollection<Investment>('investments')
+  const watchlist = useCollection<WatchItem>('watchlist')
   const { accounts, byId, rates, loading: accountsLoading } = useAccounts()
   const [today] = useState(todayIso)
 
-  const ready = ![transactions, transfers, budgets, recurring, investments].some((c) => c.loading) && !accountsLoading
+  const ready = ![transactions, transfers, budgets, recurring, investments, watchlist].some((c) => c.loading) && !accountsLoading
+
+  // Preço-alvo: só os favoritos com alvo são cotados, ao abrir o app (sem consultas periódicas: a cota da brapi é mensal)
+  const targeted = useMemo(() => watchlist.items.filter((w) => w.target !== undefined && w.direction), [watchlist.items])
+  const quotes = useQuotes(targeted.map((w) => ({ ticker: w.id, assetClass: 'stock' as const })))
+  // chave estável (o mapa de consultas é novo a cada renderização): só recalcula quando um preço muda
+  const priceKey = targeted.map((w) => `${w.id}=${quotes.get(assetKey('stock', w.id))?.data?.price ?? ''}`).join('|')
+  const prices = useMemo(() => new Map(priceKey.split('|').map((pair) => pair.split('=')).filter(([, v]) => v).map(([k, v]) => [k!, Number(v)])), [priceKey])
 
   const all = useMemo(() => {
     if (!ready) return []
@@ -51,8 +60,9 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       ...recurringAlerts(recurring.items, (id) => (id && byId.get(id)?.currency) || 'BRL', today),
       ...maturityAlerts(ledger.positions, today),
       ...darfAlerts(ledger.sales, today),
+      ...priceAlerts(targeted, prices),
     ])
-  }, [ready, today, transactions.items, transfers.items, budgets.items, recurring.items, investments.items, accounts, byId, rates])
+  }, [ready, today, transactions.items, transfers.items, budgets.items, recurring.items, investments.items, accounts, byId, rates, targeted, prices])
 
   const [dismissed, setDismissed] = useState(() => readDismissed(uid))
   const alerts = useMemo(() => all.filter((a) => !dismissed.has(a.id)), [all, dismissed])

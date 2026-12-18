@@ -1,10 +1,18 @@
 /**
- * Proxy de cotações (Vercel Function).
+ * Proxy de dados de mercado (Vercel Function).
  *
  * Por que existe: o token da brapi NUNCA deve ir para o navegador. Aqui ele vive só no servidor
  * (BRAPI_TOKEN). Para impedir que terceiros usem nossa cota, exigimos um ID token válido do
  * Firebase Auth e aplicamos limite de requisições por usuário e um limite global de consultas ao provedor.
- * Respostas ficam em cache (cotação: 60 s; histórico: 6 h) para várias pessoas não gastarem a cota com o mesmo ativo.
+ *
+ * Pedidos aceitos (GET /api/quote):
+ *   ?ticker=PETR4                     cotação (cache de 15 min)
+ *   ?index=IBOV&range=1y              fechamentos mensais de um índice (comparação da carteira)
+ *   ?history=PETR4&range=1y           gráfico de um ativo ou índice (1mo, 6mo, ytd, 1y, 5y, max)
+ *   ?asset=PETR4                      fundamentos, DRE, balanço, proventos e, para FIIs, indicadores e vacância
+ *   ?list=search&q=itau               busca de ativos
+ *   ?list=browse&category=acoes&sort=volume&page=1   explorador (acoes, fiis, etfs, bdrs × volume, gainers, losers, marketcap)
+ * Respostas ficam em cache (de 10 min a 6 h, conforme o dado) para várias pessoas não gastarem a cota com o mesmo pedido.
  * Com QUOTE_REQUIRE_APPCHECK=true e FIREBASE_PROJECT_NUMBER, exige também um token do Firebase App Check
  * (cabeçalho X-Firebase-AppCheck), que só o app aberto no navegador consegue obter.
  *
@@ -149,10 +157,49 @@ export interface QuoteDeps {
   /** onde ficam contadores e cache; padrão: memória da instância */
   store?: SharedStore
   now?: () => number
+  /** espera entre tentativas (os testes trocam por uma que não espera) */
+  sleep?: (ms: number) => Promise<void>
 }
 
 /** Quanto tempo cada resposta fica em cache no servidor (segundos). */
-export const CACHE_TTL = { quote: 60, history: 6 * 3600 } as const
+export const CACHE_TTL = {
+  /** o plano atual entrega cotações com até 30 min de atraso (x-plan-data-freshness): consultar mais vezes só gastaria a cota */
+  quote: 15 * 60,
+  /** histórico mensal (índice ou ativo) e semanal: muda uma vez por dia */
+  history: 6 * 3600,
+  /** histórico diário: o último ponto acompanha o pregão */
+  historyDaily: 30 * 60,
+  /** fundamentos, dividendos e dados de FII */
+  asset: 6 * 3600,
+  search: 3600,
+  browse: 10 * 60,
+} as const
+
+/** Períodos do gráfico de um ativo e o intervalo de cada um (pontos suficientes sem respostas enormes). */
+export const CHART_RANGES: Readonly<Record<string, '1d' | '1wk' | '1mo'>> = {
+  '1mo': '1d', '6mo': '1d', ytd: '1d', '1y': '1d', '5y': '1wk', max: '1mo',
+}
+
+/** Listas do explorador de ativos: o filtro da brapi de cada categoria (nunca vem do cliente). */
+export const BROWSE_CATEGORIES: Readonly<Record<string, string>> = {
+  acoes: 'type=stock', fiis: 'subType=fii', etfs: 'subType=etf', bdrs: 'type=bdr',
+}
+export const BROWSE_SORTS = ['volume', 'gainers', 'losers', 'marketcap'] as const
+/** Busca: letras (com acento), números, espaço, ponto, hífen e &. */
+const SEARCH_RE = /^[\p{L}\p{N} .&-]{2,30}$/u
+/** Ticker do mercado fracionário (PETR4F): duplica o ativo principal nas listas. */
+const FRACTIONAL_RE = /^[A-Z]{4}\d{1,2}F$/
+const PAGE_SIZE = 30
+/** Esperas antes de repetir uma consulta recusada por concorrência (429 da brapi). */
+const UPSTREAM_RETRY_MS = [500, 1500]
+/** Abaixo disto (consultas restantes na janela mensal), o log avisa. */
+const QUOTA_WARNING = 100
+/**
+ * Altas e baixas do dia só entre os mais negociados e com giro mínimo (preço × quantidade): sem isso, papéis sem
+ * liquidez (dez negócios num dia) dominam a lista.
+ */
+const MOVERS_POOL = 200
+export const MOVERS_MIN_TRADED = 500_000
 
 const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -165,11 +212,326 @@ const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =
     },
   })
 
-interface Upstream {
-  results?: {
-    symbol?: string; longName?: string; shortName?: string; regularMarketPrice?: number; regularMarketChangePercent?: number
-    historicalDataPrice?: { date?: number; close?: number }[]
-  }[]
+// ---------------------------------------------------------------------------------------------
+// Normalização: só o que a UI usa, com tipos conferidos (nada do provedor vaza sem passar por aqui)
+// ---------------------------------------------------------------------------------------------
+type Raw = Record<string, unknown>
+const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v)
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+const str = (v: unknown, max = 200): string | undefined => {
+  if (typeof v !== 'string') return undefined
+  const s = v.trim()
+  return s ? s.slice(0, max) : undefined
+}
+/** Data (ISO ou "AAAA-MM-DD ...") para AAAA-MM-DD. */
+const day = (v: unknown): string | undefined => {
+  const s = str(v, 40)
+  if (!s) return undefined
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s)
+  return m?.[1]
+}
+/** Só ícones da própria brapi, e não o genérico dela (ativo sem logo). */
+const logo = (v: unknown): string | undefined => {
+  const s = str(v, 300)
+  return s && /^https:\/\/icons\.brapi\.dev\/[\w./-]+\.(svg|png)$/.test(s) && !/\/BRAPI\.(svg|png)$/i.test(s) ? s : undefined
+}
+const httpUrl = (v: unknown): string | undefined => {
+  const s = str(v, 300)
+  if (!s) return undefined
+  try {
+    const u = new URL(s)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : undefined
+  } catch {
+    return undefined
+  }
+}
+/** Remove as chaves com undefined (o JSON fica menor e os testes, exatos). */
+const compact = <T extends Raw>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+
+export interface QuoteBody {
+  symbol: string; name: string; price: number; changePct: number
+  change?: number; previousClose?: number; open?: number; dayHigh?: number; dayLow?: number; volume?: number
+  marketCap?: number; yearLow?: number; yearHigh?: number; logo?: string; time?: string
+}
+
+export function normalizeQuote(r: Raw, ticker: string): QuoteBody | null {
+  const price = num(r.regularMarketPrice)
+  if (price === undefined) return null
+  const time = str(r.regularMarketTime, 40)
+  return compact({
+    symbol: str(r.symbol, 12) ?? ticker,
+    name: str(r.longName) ?? str(r.shortName) ?? ticker,
+    price,
+    changePct: num(r.regularMarketChangePercent) ?? 0,
+    change: num(r.regularMarketChange),
+    previousClose: num(r.regularMarketPreviousClose),
+    open: num(r.regularMarketOpen),
+    dayHigh: num(r.regularMarketDayHigh),
+    dayLow: num(r.regularMarketDayLow),
+    volume: num(r.regularMarketVolume),
+    marketCap: num(r.marketCap),
+    yearLow: num(r.fiftyTwoWeekLow),
+    yearHigh: num(r.fiftyTwoWeekHigh),
+    logo: logo(r.logourl),
+    time: time && !Number.isNaN(Date.parse(time)) ? new Date(time).toISOString() : undefined,
+  })
+}
+
+export interface HistoryPoint { date: string; close: number; adjClose?: number; volume?: number }
+
+/**
+ * Pontos válidos em ordem de data, um por dia (o último vence), com o fechamento ajustado e a quantidade negociada
+ * quando existem (a liquidez média sai de preço × quantidade).
+ */
+export function normalizeHistory(raw: unknown): HistoryPoint[] {
+  const byDate = new Map<string, HistoryPoint>()
+  for (const p of Array.isArray(raw) ? raw : []) {
+    if (!isObj(p)) continue
+    const date = num(p.date)
+    const close = num(p.close)
+    if (date === undefined || close === undefined || close <= 0) continue
+    const adj = num(p.adjustedClose)
+    const volume = num(p.volume)
+    const key = new Date(date * 1000).toISOString().slice(0, 10)
+    byDate.set(key, compact({ date: key, close, adjClose: adj !== undefined && adj > 0 ? adj : undefined, volume: volume !== undefined && volume >= 0 ? volume : undefined }))
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date))
+}
+
+export interface DividendEntry { type: string; rate: number; comDate: string; paymentDate?: string; relatedTo?: string }
+export interface IncomeYear { year: number; revenue?: number; grossProfit?: number; ebit?: number; netIncome?: number }
+
+export interface AssetBody {
+  symbol: string; name: string; shortName?: string; logo?: string; currency?: string
+  kind: 'stock' | 'fii'
+  profile?: { sector?: string; industry?: string; website?: string; city?: string; state?: string; summary?: string; employees?: number }
+  stats?: Record<string, number>
+  financial?: Record<string, number>
+  income: IncomeYear[]
+  balance?: { date: string } & Record<string, number | string>
+  dividends: DividendEntry[]
+  fii?: Record<string, number | string>
+  /** cotação no momento da consulta (o cache dos fundamentos é longo: a tela prefere o histórico diário) */
+  quote?: QuoteBody
+  /** fechamentos mensais desde o início (data do 1º pregão de cada mês) */
+  monthly: HistoryPoint[]
+}
+
+const pick = (src: unknown, map: Record<string, string>): Record<string, number> | undefined => {
+  if (!isObj(src)) return undefined
+  const out: Record<string, number> = {}
+  for (const [to, from] of Object.entries(map)) {
+    const v = num(src[from])
+    if (v !== undefined) out[to] = v
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+const STATS_FIELDS = {
+  marketCap: 'marketCap', enterpriseValue: 'enterpriseValue', sharesOutstanding: 'sharesOutstanding', floatShares: 'floatShares',
+  bookValuePerShare: 'bookValue', priceToBook: 'priceToBook', trailingPE: 'trailingPE', eps: 'trailingEps',
+  evToEbitda: 'enterpriseToEbitda', evToEbit: 'enterpriseToEbit', evToRevenue: 'enterpriseToRevenue', beta: 'beta',
+  yearChange: '52WeekChange', netIncome: 'netIncomeToCommon', pegRatio: 'pegRatio',
+}
+const FINANCIAL_FIELDS = {
+  revenue: 'totalRevenue', ebitda: 'ebitda', grossProfit: 'grossProfits', totalCash: 'totalCash', totalDebt: 'totalDebt',
+  freeCashflow: 'freeCashflow', operatingCashflow: 'operatingCashflow', grossMargin: 'grossMargins', ebitdaMargin: 'ebitdaMargins',
+  operatingMargin: 'operatingMargins', profitMargin: 'profitMargins', roe: 'returnOnEquity', roa: 'returnOnAssets',
+  roic: 'returnOnInvestedCapital', currentRatio: 'currentRatio', quickRatio: 'quickRatio', debtToEquity: 'debtToEquity',
+  netDebtToEbitda: 'netDebtToEbitda', netDebtToEquity: 'netDebtToEquity', revenueGrowth: 'revenueGrowth', earningsGrowth: 'earningsGrowth',
+}
+const BALANCE_FIELDS = {
+  totalAssets: 'totalAssets', currentAssets: 'totalCurrentAssets', currentLiabilities: 'totalCurrentLiabilities',
+  totalLiabilities: 'totalLiab', equity: 'totalStockholderEquity', cash: 'cash',
+}
+const FII_FIELDS = {
+  price: 'price', navPerShare: 'navPerShare', priceToNav: 'priceToNav', dy12m: 'dividendYield12m', dy1m: 'dividendYield1m',
+  monthlyReturn: 'monthlyReturn', investors: 'totalInvestors', shares: 'sharesOutstanding', equity: 'equity', totalAssets: 'totalAssets',
+}
+
+/** Uma linha por ano (DRE anual), do mais antigo ao mais recente. */
+export function normalizeIncome(raw: unknown): IncomeYear[] {
+  const byYear = new Map<number, IncomeYear>()
+  for (const row of Array.isArray(raw) ? raw : []) {
+    if (!isObj(row) || (row.type !== undefined && row.type !== 'yearly')) continue
+    const end = day(row.endDate)
+    if (!end) continue
+    const year = Number(end.slice(0, 4))
+    if (byYear.has(year)) continue
+    byYear.set(year, compact({ year, revenue: num(row.totalRevenue), grossProfit: num(row.grossProfit), ebit: num(row.ebit), netIncome: num(row.netIncome) }))
+  }
+  return [...byYear.values()].sort((a, b) => a.year - b.year)
+}
+
+/** Proventos em dinheiro (dividendos, JCP, rendimentos), do mais recente ao mais antigo. */
+export function normalizeDividends(raw: unknown): DividendEntry[] {
+  const out: DividendEntry[] = []
+  for (const d of Array.isArray(raw) ? raw : []) {
+    if (!isObj(d)) continue
+    const rate = num(d.rate)
+    const comDate = day(d.lastDatePrior)
+    const type = str(d.label, 30)?.toUpperCase()
+    if (rate === undefined || rate <= 0 || !comDate || !type) continue
+    out.push(compact({ type, rate, comDate, paymentDate: day(d.paymentDate), relatedTo: str(d.relatedTo, 60) }))
+  }
+  return out.sort((a, b) => b.comDate.localeCompare(a.comDate) || (b.paymentDate ?? '').localeCompare(a.paymentDate ?? '')).slice(0, 400)
+}
+
+export function normalizeAsset(r: Raw, ticker: string, fiiInfo?: Raw, fiiProps?: Raw): AssetBody {
+  const profile = isObj(r.summaryProfile) ? r.summaryProfile : undefined
+  const balanceRows = (Array.isArray(r.balanceSheetHistory) ? r.balanceSheetHistory : []).filter(isObj).filter((b) => b.type === undefined || b.type === 'yearly')
+  const latestBalance = balanceRows.map((b) => ({ b, date: day(b.endDate) })).filter((x) => x.date).sort((a, b) => b.date!.localeCompare(a.date!))[0]
+  const balanceValues = latestBalance ? pick(latestBalance.b, BALANCE_FIELDS) : undefined
+  const dividendsData = isObj(r.dividendsData) ? r.dividendsData : undefined
+
+  let fii: Record<string, number | string> | undefined
+  if (fiiInfo) {
+    const summary = fiiProps && isObj(fiiProps.summary) ? fiiProps.summary : undefined
+    fii = compact({
+      ...pick(fiiInfo, FII_FIELDS),
+      segment: str(fiiInfo.segmentoAtuacao, 60),
+      type: str(fiiInfo.segmentType, 20),
+      management: str(fiiInfo.tipoGestao, 30),
+      mandate: str(fiiInfo.mandate, 60),
+      administrator: str(fiiInfo.administratorName, 120),
+      cnpj: str(fiiInfo.cnpj, 20),
+      asOf: day(fiiInfo.asOfDate),
+      vacancy: num(summary?.vacancyRate),
+      properties: num(summary?.count),
+      propertiesDate: fiiProps ? day(fiiProps.referenceDate) : undefined,
+    }) as Record<string, number | string>
+  }
+
+  return compact({
+    symbol: str(r.symbol, 12) ?? ticker,
+    name: str(r.longName) ?? str(r.shortName) ?? ticker,
+    shortName: str(r.shortName, 80),
+    logo: logo(r.logourl),
+    currency: str(r.currency, 5),
+    kind: fii ? 'fii' : 'stock',
+    profile: profile ? compact({
+      sector: str(profile.sectorDisp) ?? str(profile.sector),
+      industry: str(profile.industryDisp) ?? str(profile.industry),
+      website: httpUrl(profile.website),
+      city: str(profile.city, 80),
+      state: str(profile.state, 40),
+      summary: str(profile.longBusinessSummary, 4000),
+      employees: num(profile.fullTimeEmployees),
+    }) : undefined,
+    stats: pick(r.defaultKeyStatistics, STATS_FIELDS),
+    financial: pick(r.financialData, FINANCIAL_FIELDS),
+    income: normalizeIncome(r.incomeStatementHistory),
+    balance: latestBalance && balanceValues ? { date: latestBalance.date!, ...balanceValues } : undefined,
+    dividends: normalizeDividends(dividendsData?.cashDividends),
+    fii,
+    quote: normalizeQuote(r, ticker) ?? undefined,
+    monthly: normalizeHistory(r.historicalDataPrice),
+  }) as AssetBody
+}
+
+export interface ListItem {
+  symbol: string; name: string; price?: number; changePct?: number; volume?: number; marketCap?: number
+  logo?: string; sector?: string; type?: string
+}
+
+export function normalizeListItems(raw: unknown): ListItem[] {
+  const out: ListItem[] = []
+  for (const s of Array.isArray(raw) ? raw : []) {
+    if (!isObj(s)) continue
+    const symbol = str(s.stock, 12)
+    if (!symbol || !TICKER_RE.test(symbol) || FRACTIONAL_RE.test(symbol)) continue
+    out.push(compact({
+      symbol,
+      name: str(s.name) ?? symbol,
+      price: num(s.close),
+      changePct: num(s.change),
+      volume: num(s.volume),
+      marketCap: num(s.market_cap),
+      logo: logo(s.logo),
+      sector: str(s.sector, 60),
+      type: str(s.subType, 20) ?? str(s.type, 20),
+    }))
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pedidos aceitos (tudo vem de listas fechadas ou de formatos conferidos)
+// ---------------------------------------------------------------------------------------------
+type Mode =
+  | { kind: 'quote'; ticker: string }
+  | { kind: 'index'; index: string; symbol: string; range: string }
+  | { kind: 'history'; ticker: string; symbol: string; range: string; interval: string }
+  | { kind: 'asset'; ticker: string }
+  | { kind: 'search'; q: string }
+  | { kind: 'browse'; category: string; filter: string; sort: (typeof BROWSE_SORTS)[number]; page: number }
+
+function parseMode(params: URLSearchParams): Mode | { error: string } {
+  const index = params.get('index')
+  if (index !== null) {
+    const name = index.trim().toUpperCase()
+    const symbol = INDEXES[name]
+    const range = params.get('range') ?? ''
+    if (!symbol || !HISTORY_RANGES.has(range)) return { error: 'invalid_index' }
+    return { kind: 'index', index: name, symbol, range }
+  }
+  const history = params.get('history')
+  if (history !== null) {
+    const ticker = history.trim().toUpperCase()
+    const range = params.get('range') ?? ''
+    const interval = CHART_RANGES[range]
+    const symbol = INDEXES[ticker] ?? (TICKER_RE.test(ticker) ? ticker : undefined)
+    if (!symbol || !interval) return { error: 'invalid_history' }
+    return { kind: 'history', ticker, symbol, range, interval }
+  }
+  const asset = params.get('asset')
+  if (asset !== null) {
+    const ticker = asset.trim().toUpperCase()
+    return TICKER_RE.test(ticker) ? { kind: 'asset', ticker } : { error: 'invalid_ticker' }
+  }
+  const list = params.get('list')
+  if (list === 'search') {
+    const q = (params.get('q') ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')
+    return SEARCH_RE.test(q) ? { kind: 'search', q } : { error: 'invalid_search' }
+  }
+  if (list === 'browse') {
+    const category = params.get('category') ?? ''
+    const filter = BROWSE_CATEGORIES[category]
+    const sort = params.get('sort') ?? 'volume'
+    const page = Number(params.get('page') ?? '1')
+    if (!filter || !(BROWSE_SORTS as readonly string[]).includes(sort) || !Number.isInteger(page) || page < 1 || page > 100) return { error: 'invalid_list' }
+    return { kind: 'browse', category, filter, sort: sort as (typeof BROWSE_SORTS)[number], page }
+  }
+  if (list !== null) return { error: 'invalid_list' }
+  const ticker = params.get('ticker')?.trim().toUpperCase() ?? ''
+  return TICKER_RE.test(ticker) ? { kind: 'quote', ticker } : { error: 'invalid_ticker' }
+}
+
+function cachePlan(mode: Mode): { key: string; ttl: number; browserMaxAge: number } {
+  switch (mode.kind) {
+    case 'quote': return { key: `quote:q:${mode.ticker}`, ttl: CACHE_TTL.quote, browserMaxAge: 300 }
+    case 'index': return { key: `quote:h:${mode.index}:${mode.range}`, ttl: CACHE_TTL.history, browserMaxAge: 3600 }
+    case 'history': {
+      const daily = mode.interval === '1d'
+      return { key: `quote:c:${mode.ticker}:${mode.range}`, ttl: daily ? CACHE_TTL.historyDaily : CACHE_TTL.history, browserMaxAge: daily ? 900 : 3600 }
+    }
+    case 'asset': return { key: `quote:a:${mode.ticker}`, ttl: CACHE_TTL.asset, browserMaxAge: 1800 }
+    case 'search': return { key: `quote:s:${mode.q.toLowerCase()}`, ttl: CACHE_TTL.search, browserMaxAge: 600 }
+    case 'browse': return { key: `quote:l:${mode.category}:${mode.sort}:${mode.page}`, ttl: CACHE_TTL.browse, browserMaxAge: 300 }
+  }
+}
+
+/** Erro que vira resposta HTTP (sem detalhes do provedor). */
+class ProxyError extends Error {
+  status: number
+  code: string
+  headers: Record<string, string>
+  constructor(status: number, code: string, headers: Record<string, string> = {}) {
+    super(code)
+    this.status = status
+    this.code = code
+    this.headers = headers
+  }
 }
 
 export function createQuoteHandler(deps: QuoteDeps) {
@@ -178,12 +540,129 @@ export function createQuoteHandler(deps: QuoteDeps) {
   const limit = deps.limitPerMinute ?? 60
   const globalLimit = deps.globalLimitPerMinute ?? 300
   const store = deps.store ?? createMemoryStore(now)
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  // A brapi atende uma consulta por vez por token (x-brapi-concurrency-limit: 1). Na mesma instância as consultas
+  // entram em fila; se outra instância estiver consultando no mesmo instante, ela responde 429 e tentamos de novo.
+  let queue: Promise<unknown> = Promise.resolve()
+  const serial = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.then(task, task)
+    queue = run.catch(() => undefined)
+    return run
+  }
   // Se o Redis falhar, o app segue funcionando sem limite compartilhado nem cache (e o erro vai para o log).
   const safe = async <T>(op: Promise<T>): Promise<T | undefined> => {
     try { return await op } catch (error) { console.error('[quote] armazenamento indisponível:', error instanceof Error ? error.message : error); return undefined }
   }
   const verify = deps.verifyToken ?? (deps.projectId ? createFirebaseVerifier(deps.projectId) : undefined)
   const verifyAppCheck = deps.verifyAppCheck ?? (deps.projectNumber ? createAppCheckVerifier(deps.projectNumber) : undefined)
+
+  /**
+   * Uma consulta ao provedor (token só aqui, com timeout). Cada chamada conta no limite global.
+   * `planLimited`: 400–403 significa recurso ou período fora do plano contratado na brapi.
+   */
+  async function upstream(path: string, opts: { planLimited?: boolean; optional?: boolean } = {}): Promise<Raw | null> {
+    const minute = Math.floor(now() / 60_000)
+    const all = await safe(store.incr(`quote:rl:g:${minute}`, 60))
+    if (all !== undefined && all > globalLimit) throw new ProxyError(429, 'rate_limited', { 'Retry-After': '60' })
+    let res: Response
+    try {
+      // 429 da brapi (outra consulta ainda em andamento do lado deles): espera e tenta de novo, uma espera por vez
+      const call = () => fetchImpl(`https://brapi.dev${path}`, { headers: { Authorization: `Bearer ${deps.brapiToken}` }, signal: AbortSignal.timeout(8000) })
+      const withRetry = async (waits: readonly number[]): Promise<Response> => {
+        const attempt = await call()
+        if (attempt.status !== 429 || waits.length === 0) return attempt
+        await sleep(waits[0]!)
+        return withRetry(waits.slice(1))
+      }
+      res = await serial(() => withRetry(UPSTREAM_RETRY_MS))
+    } catch {
+      if (opts.optional) return null
+      throw new ProxyError(502, 'upstream_unavailable')
+    }
+    // a cota mensal é de todo o app: avisa no log quando estiver acabando
+    const left = Number(res.headers.get('x-ratelimit-remaining') ?? NaN)
+    if (Number.isFinite(left) && left <= QUOTA_WARNING && res.headers.get('x-ratelimit-window')?.includes('d')) console.warn(`[quote] cota da brapi baixa: ${left} consultas restantes`)
+    if (!res.ok && opts.optional) return null
+    if (res.status === 404) throw new ProxyError(404, 'not_found')
+    if (opts.planLimited && [400, 401, 402, 403].includes(res.status)) throw new ProxyError(403, 'plan_limit')
+    if (res.status === 429) throw new ProxyError(429, 'upstream_rate_limited', { 'Retry-After': '60' })
+    if (!res.ok) throw new ProxyError(502, 'upstream_error')
+    try {
+      const body: unknown = await res.json()
+      if (isObj(body)) return body
+    } catch { /* corpo inválido: tratado abaixo */ }
+    if (opts.optional) return null
+    throw new ProxyError(502, 'upstream_error')
+  }
+
+  /** Primeiro objeto de uma lista do corpo (results, fiis...). */
+  const firstOf = (body: Raw | null, key: string): Raw | undefined => {
+    const list = body?.[key]
+    return Array.isArray(list) && isObj(list[0]) ? list[0] : undefined
+  }
+  const firstResult = (body: Raw | null) => firstOf(body, 'results')
+
+  async function load(mode: Mode): Promise<unknown> {
+    switch (mode.kind) {
+      case 'quote': {
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}`))
+        const quote = r && normalizeQuote(r, mode.ticker)
+        if (!quote) throw new ProxyError(404, 'not_found')
+        return quote
+      }
+      case 'index': {
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.symbol)}?range=${mode.range}&interval=1mo`, { planLimited: true }))
+        const points = normalizeHistory(r?.historicalDataPrice).map(({ date, close }) => ({ date, close }))
+        if (points.length === 0) throw new ProxyError(404, 'not_found')
+        return { symbol: mode.index, points }
+      }
+      case 'history': {
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.symbol)}?range=${mode.range}&interval=${mode.interval}`, { planLimited: true }))
+        const points = normalizeHistory(r?.historicalDataPrice)
+        if (points.length === 0) throw new ProxyError(404, 'not_found')
+        return { symbol: mode.ticker, range: mode.range, interval: mode.interval, points }
+      }
+      case 'asset': {
+        const modules = 'summaryProfile,defaultKeyStatistics,financialData,incomeStatementHistory,balanceSheetHistory'
+        // tudo numa consulta só (a cota é mensal): fundamentos, proventos, cotação e o histórico mensal completo
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}?modules=${modules}&dividends=true&range=max&interval=1mo`, { planLimited: true }))
+        if (!r || num(r.regularMarketPrice) === undefined) throw new ProxyError(404, 'not_found')
+        // Final 11 pode ser FII (ou unit/ETF): os dados de FII são opcionais e uma falha neles não derruba a página.
+        let fiiInfo: Raw | undefined
+        let fiiProps: Raw | undefined
+        if (/11$/.test(mode.ticker)) {
+          fiiInfo = firstOf(await upstream(`/api/v2/fii/indicators?symbols=${encodeURIComponent(mode.ticker)}`, { optional: true }), 'fiis')
+          if (fiiInfo) fiiProps = firstOf(await upstream(`/api/v2/fii/properties?symbols=${encodeURIComponent(mode.ticker)}`, { optional: true }), 'fiis')
+        }
+        return normalizeAsset(r, mode.ticker, fiiInfo, fiiProps)
+      }
+      case 'search': {
+        const body = await upstream(`/api/quote/list?search=${encodeURIComponent(mode.q)}&limit=20`)
+        return { items: normalizeListItems(body?.stocks).slice(0, 12) }
+      }
+      case 'browse': {
+        const traded = (i: ListItem) => (i.price ?? 0) * (i.volume ?? 0)
+        if (mode.sort === 'gainers' || mode.sort === 'losers') {
+          const body = await upstream(`/api/quote/list?${mode.filter}&sortBy=volume&sortOrder=desc&limit=${MOVERS_POOL}`)
+          const pool = normalizeListItems(body?.stocks).filter((i) => i.changePct !== undefined && traded(i) >= MOVERS_MIN_TRADED)
+          // altas: maior variação primeiro; baixas: menor primeiro
+          pool.sort((a, b) => (mode.sort === 'gainers' ? (b.changePct ?? 0) - (a.changePct ?? 0) : (a.changePct ?? 0) - (b.changePct ?? 0)))
+          return { items: pool.slice(0, PAGE_SIZE), page: 1, totalPages: 1 }
+        }
+        if (mode.sort === 'volume') {
+          // "Mais negociados" é pelo dinheiro que girou (preço × quantidade): pela quantidade, ações de centavos
+          // apareceriam na frente. A brapi só ordena por quantidade: os 200 primeiros dela são reordenados aqui.
+          const body = await upstream(`/api/quote/list?${mode.filter}&sortBy=volume&sortOrder=desc&limit=${MOVERS_POOL}`)
+          const pool = normalizeListItems(body?.stocks).sort((a, b) => traded(b) - traded(a))
+          const totalPages = Math.max(1, Math.ceil(pool.length / PAGE_SIZE))
+          return { items: pool.slice((mode.page - 1) * PAGE_SIZE, mode.page * PAGE_SIZE), page: mode.page, totalPages }
+        }
+        const body = await upstream(`/api/quote/list?${mode.filter}&sortBy=market_cap_basic&sortOrder=desc&limit=${PAGE_SIZE}&page=${mode.page}`)
+        const totalPages = num(body?.totalPages)
+        return { items: normalizeListItems(body?.stocks), page: mode.page, totalPages: totalPages && totalPages > 0 ? Math.min(totalPages, 100) : 1 }
+      }
+    }
+  }
 
   return async function handle(request: Request): Promise<Response> {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, { Allow: 'GET' })
@@ -207,79 +686,31 @@ export function createQuoteHandler(deps: QuoteDeps) {
       try { await verifyAppCheck(appCheckToken) } catch { return json({ error: 'app_check_required' }, 401) }
     }
 
-    // 2) validação de entrada: cotação de um ativo (?ticker=) ou histórico mensal de um índice (?index=&range=)
-    const params = new URL(request.url).searchParams
-    const index = params.get('index')
-    let upstreamUrl: string
-    let ticker = ''
-    if (index !== null) {
-      const symbol = INDEXES[index.trim().toUpperCase()]
-      const range = params.get('range') ?? ''
-      if (!symbol || !HISTORY_RANGES.has(range)) return json({ error: 'invalid_index' }, 400)
-      upstreamUrl = `https://brapi.dev/api/quote/${encodeURIComponent(symbol)}?range=${range}&interval=1mo`
-    } else {
-      ticker = params.get('ticker')?.trim().toUpperCase() ?? ''
-      if (!TICKER_RE.test(ticker)) return json({ error: 'invalid_ticker' }, 400)
-      upstreamUrl = `https://brapi.dev/api/quote/${encodeURIComponent(ticker)}`
-    }
+    // 2) validação de entrada: só formatos conferidos e valores de listas fechadas chegam ao provedor
+    const mode = parseMode(new URL(request.url).searchParams)
+    if ('error' in mode) return json({ error: mode.error }, 400)
 
     // 3) limite por usuário (janela de um minuto)
     const minute = Math.floor(now() / 60_000)
     const mine = await safe(store.incr(`quote:rl:u:${uid}:${minute}`, 60))
     if (mine !== undefined && mine > limit) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' })
 
-    // 4) cache: o mesmo ativo pedido por várias pessoas só vai ao provedor uma vez por período
-    const cacheKey = index !== null ? `quote:h:${index.trim().toUpperCase()}:${params.get('range')}` : `quote:q:${ticker}`
-    const ttl = index !== null ? CACHE_TTL.history : CACHE_TTL.quote
-    const browserCache: Record<string, string> = index !== null ? { 'Cache-Control': 'private, max-age=3600' } : {}
-    const cached = await safe(store.get(cacheKey))
+    // 4) cache: o mesmo pedido feito por várias pessoas só vai ao provedor uma vez por período
+    const plan = cachePlan(mode)
+    const browserCache = { 'Cache-Control': `private, max-age=${plan.browserMaxAge}` }
+    const cached = await safe(store.get(plan.key))
     if (cached) return json(JSON.parse(cached), 200, { ...browserCache, 'X-Cache': 'HIT' })
-    const respond = async (body: unknown) => {
-      await safe(store.set(cacheKey, JSON.stringify(body), ttl))
-      return json(body, 200, { ...browserCache, 'X-Cache': 'MISS' })
-    }
 
-    // 5) limite global de consultas ao provedor (todas as pessoas juntas)
-    const all = await safe(store.incr(`quote:rl:g:${minute}`, 60))
-    if (all !== undefined && all > globalLimit) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' })
-
-    // 6) consulta ao provedor (token só aqui, com timeout)
-    let upstream: Response
+    // 5) consulta ao provedor (com o limite global) e resposta mínima
     try {
-      upstream = await fetchImpl(upstreamUrl, {
-        headers: { Authorization: `Bearer ${deps.brapiToken}` },
-        signal: AbortSignal.timeout(8000),
-      })
-    } catch {
-      return json({ error: 'upstream_unavailable' }, 502)
+      const body = await load(mode)
+      await safe(store.set(plan.key, JSON.stringify(body), plan.ttl))
+      return json(body, 200, { ...browserCache, 'X-Cache': 'MISS' })
+    } catch (error) {
+      if (error instanceof ProxyError) return json({ error: error.code }, error.status, error.headers)
+      console.error('[quote] falha inesperada:', error instanceof Error ? error.message : error)
+      return json({ error: 'upstream_error' }, 502)
     }
-    if (upstream.status === 404) return json({ error: 'not_found' }, 404)
-    // período de histórico fora do plano contratado na brapi
-    if (index !== null && [400, 401, 402, 403].includes(upstream.status)) return json({ error: 'plan_limit' }, 403)
-    if (upstream.status === 429) return json({ error: 'upstream_rate_limited' }, 429, { 'Retry-After': '60' })
-    if (!upstream.ok) return json({ error: 'upstream_error' }, 502)
-
-    let data: Upstream
-    try { data = (await upstream.json()) as Upstream } catch { return json({ error: 'upstream_error' }, 502) }
-    const r = data.results?.[0]
-    if (index !== null) {
-      const points = (r?.historicalDataPrice ?? [])
-        .filter((p): p is { date: number; close: number } => typeof p.date === 'number' && Number.isFinite(p.date) && typeof p.close === 'number' && Number.isFinite(p.close) && p.close > 0)
-        .map((p) => ({ date: new Date(p.date * 1000).toISOString().slice(0, 10), close: p.close }))
-        .sort((a, b) => a.date.localeCompare(b.date))
-      if (points.length === 0) return json({ error: 'not_found' }, 404)
-      // histórico muda uma vez por dia: cache maior que o da cotação (no servidor e no navegador)
-      return respond({ symbol: index.trim().toUpperCase(), points })
-    }
-    if (!r || typeof r.regularMarketPrice !== 'number') return json({ error: 'not_found' }, 404)
-
-    // 7) resposta mínima: só o que a UI usa (nada do provedor vaza)
-    return respond({
-      symbol: r.symbol ?? ticker,
-      name: r.longName ?? r.shortName ?? ticker,
-      price: r.regularMarketPrice,
-      changePct: r.regularMarketChangePercent ?? 0,
-    })
   }
 }
 

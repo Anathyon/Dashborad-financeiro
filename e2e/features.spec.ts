@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { json, mockExternalApis, openPage, signUp } from './helpers'
+import { card, json, mockExternalApis, openPage, signUp } from './helpers'
+import { mockMarket } from './market-fixtures'
 
 test.describe('calculadoras', () => {
   test.beforeEach(async ({ page }) => {
@@ -90,12 +91,19 @@ test.describe('notícias e mercado com falhas de API', () => {
     await expect(page.getByText('Voltou')).toBeVisible()
   })
 
-  test('painel de mercado degrada com elegância quando tudo falha', async ({ page }) => {
+  test('indicadores degradam com elegância quando tudo falha', async ({ page }) => {
     await page.route('https://api.bcb.gov.br/**', (r) => r.abort())
     await page.route('https://economia.awesomeapi.com.br/**', (r) => r.abort())
+    await mockMarket(page)
     await signUp(page)
-    await expect(page.getByRole('alert')).toHaveCount(2, { timeout: 20_000 })
-    await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible() // o resto do app segue funcionando
+    // no painel, a faixa de indicadores simplesmente não aparece; nada de erro no topo da tela inicial
+    await expect(page.getByRole('heading', { name: 'Visão geral' })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    // no Mercado, cada quadro explica a falha e oferece tentar de novo; o resto da página segue funcionando
+    await openPage(page, 'Mercado')
+    await expect(card(page, 'Indicadores do Banco Central').getByRole('alert')).toBeVisible({ timeout: 20_000 })
+    await expect(card(page, 'Câmbio e cripto').getByRole('alert')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('row').filter({ hasText: 'VALE3' })).toBeVisible()
   })
 
   test('navegação para rota inexistente não quebra o app', async ({ page }) => {

@@ -5,10 +5,10 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
-import { Logo } from '@/components/ui/Logo'
 import { Field, inputClass } from '@/components/ui/primitives'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 import { useAuth } from './AuthProvider'
+import { AuthShell } from './AuthShell'
 import { mfaMessage, totpChallenge } from './mfa'
 import { authSchema, TERMS_RULE, type AuthForm, type AuthMode } from './schema'
 import { TotpLoginStep } from './TotpLoginStep'
@@ -91,25 +91,40 @@ export function LoginPage() {
 
   if (challenge) {
     return (
-      <main className="grid min-h-screen place-items-center bg-slate-50 p-4">
+      <AuthShell>
         <TotpLoginStep
           resolver={challenge}
           onBack={(message) => { setChallenge(null); setError(message ?? null); setInfo(null) }}
         />
-      </main>
+      </AuthShell>
     )
   }
 
+  const login = mode === 'login'
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-50 p-4">
-      <form onSubmit={onSubmit} noValidate className="w-full max-w-sm space-y-4 rounded-2xl bg-surface p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
-        <div className="flex items-center gap-2">
-          <Logo size={32} />
-          <h1 className="text-2xl font-bold text-brand-700">FinDash</h1>
+    <AuthShell>
+      <form onSubmit={onSubmit} noValidate aria-labelledby="entrada-titulo" className="w-full space-y-4 bg-surface">
+        {/* key: o título troca com uma transição curta ao alternar entre entrar e criar conta */}
+        <div key={mode} className="motion-safe:animate-fade-in">
+          <h1 id="entrada-titulo" className="text-2xl font-bold tracking-tight text-slate-900">
+            {login ? 'Entre na sua conta' : 'Crie sua conta gratuita'}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {login ? 'Que bom ver você de novo.' : 'Leva menos de um minuto para começar.'}
+          </p>
         </div>
-        <p className="text-sm text-slate-500">{mode === 'login' ? 'Entre na sua conta' : 'Crie sua conta gratuita'}</p>
 
-        {mode === 'signup' && (
+        <button type="button" disabled={busy} onClick={onGoogle}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-surface py-2.5 text-sm font-medium text-slate-800 ring-1 ring-slate-300 transition-colors hover:bg-slate-50 disabled:opacity-60">
+          <GoogleMark /> Continuar com Google
+        </button>
+        <div className="flex items-center gap-3 text-xs text-slate-500">
+          <span aria-hidden className="h-px flex-1 bg-slate-200" />
+          ou com e-mail
+          <span aria-hidden className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        {!login && (
           <Field label="Nome" error={errors.name?.message}>
             <input className={inputClass} autoComplete="name" placeholder="Como devemos te chamar?" {...register('name')} />
           </Field>
@@ -117,10 +132,10 @@ export function LoginPage() {
         <Field label="E-mail" error={errors.email?.message}>
           <input className={inputClass} type="email" inputMode="email" autoComplete="email" placeholder="voce@exemplo.com" {...register('email')} />
         </Field>
-        <Field label="Senha" error={errors.password?.message} hint={mode === 'signup' ? PASSWORD_HINT : undefined}>
+        <Field label="Senha" error={errors.password?.message} hint={login ? undefined : PASSWORD_HINT}>
           {(a11y) => (
             <div className="relative">
-              <input {...a11y} className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} {...register('password')} />
+              <input {...a11y} className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete={login ? 'current-password' : 'new-password'} {...register('password')} />
               <button type="button" onClick={() => setShowPassword((s) => !s)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={showPassword}
                 className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-2 text-slate-500 hover:text-slate-800">
                 {showPassword ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
@@ -128,8 +143,13 @@ export function LoginPage() {
             </div>
           )}
         </Field>
+        {login && (
+          <div className="-mt-2 flex justify-end">
+            <button type="button" className="py-1 text-xs font-medium text-brand-700 hover:underline" onClick={onReset}>Esqueci a senha</button>
+          </div>
+        )}
 
-        {mode === 'signup' && (
+        {!login && (
           <div className="space-y-1">
             <label className="flex items-start gap-2 text-sm text-slate-600">
               <input type="checkbox" className="mt-0.5 accent-brand-600" aria-invalid={errors.terms ? true : undefined} aria-describedby={errors.terms ? 'aceite-erro' : undefined} {...register('terms')} />
@@ -143,27 +163,36 @@ export function LoginPage() {
         )}
 
         {deleted && !error && !info && <p role="status" className="text-sm text-brand-700">Sua conta e todos os seus dados foram excluídos.</p>}
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        {info && <p role="status" className="text-sm text-brand-700">{info}</p>}
+        {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {info && <p role="status" className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-800">{info}</p>}
 
-        <button disabled={busy} className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60">
-          {busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}
-        </button>
-        <button type="button" disabled={busy} onClick={onGoogle} className="w-full rounded-lg border border-slate-300 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60">
-          Continuar com Google
+        <button disabled={busy} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-hover disabled:opacity-60">
+          {busy ? 'Aguarde…' : login ? 'Entrar' : 'Criar conta'}
         </button>
 
-        <div className="flex justify-between text-xs text-slate-600">
-          <button type="button" className="py-2 hover:underline" onClick={switchMode}>
-            {mode === 'login' ? 'Criar conta' : 'Já tenho conta'}
+        <p className="text-center text-sm text-slate-600">
+          {login ? 'Ainda não tem conta?' : 'Já usa o FinDash?'}{' '}
+          <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={switchMode}>
+            {login ? 'Criar conta' : 'Já tenho conta'}
           </button>
-          {mode === 'login' && <button type="button" className="py-2 hover:underline" onClick={onReset}>Esqueci a senha</button>}
-        </div>
+        </p>
         <nav aria-label="Documentos" className="flex justify-center gap-4 border-t border-slate-200 pt-3 text-xs text-slate-500">
           <Link to="/termos" className="hover:underline">Termos de uso</Link>
           <Link to="/privacidade" className="hover:underline">Privacidade</Link>
         </nav>
       </form>
-    </main>
+    </AuthShell>
+  )
+}
+
+/** "G" colorido do botão de entrar com o Google, como pedem as regras de marca deles. */
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   )
 }

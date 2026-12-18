@@ -15,7 +15,8 @@ export function PrivacyPage() {
       <h2>1. Quais dados tratamos</h2>
       <ul>
         <li><strong>Conta:</strong> nome, e-mail e, se você entrar com o Google, o identificador da conta Google. A senha é guardada pelo Firebase Authentication de forma cifrada; nós não temos acesso a ela. Se você ativar a verificação em duas etapas, a chave do aplicativo autenticador também fica guardada pelo Firebase Authentication.</li>
-        <li><strong>Dados que você registra:</strong> transações, contas e cartões, orçamentos, metas, recorrências, categorias, regras de importação, investimentos, proventos e preços informados. Extratos importados são lidos no seu navegador; só os lançamentos que você confirma são gravados.</li>
+        <li><strong>Dados que você registra:</strong> transações, contas e cartões, orçamentos, metas, recorrências, categorias, regras de importação, investimentos, proventos, preços informados, ativos favoritos e preços-alvo dos alertas. Extratos importados são lidos no seu navegador; só os lançamentos que você confirma são gravados.</li>
+        <li><strong>Preferências neste aparelho:</strong> tema, opções de acessibilidade, alertas dispensados e o cartão de primeiros passos ficam guardados só no armazenamento do seu navegador e não são enviados para nós. A leitura em voz alta usa a voz do próprio aparelho.</li>
         <li><strong>Registro de aceite:</strong> a data em que você aceitou cada versão destes termos e desta política.</li>
         <li><strong>Dados técnicos:</strong> endereço IP, tipo de navegador e horário das requisições, registrados pelos provedores de hospedagem para segurança e funcionamento.</li>
       </ul>
@@ -35,7 +36,7 @@ export function PrivacyPage() {
         <li><strong>Google (Firebase Authentication e Cloud Firestore):</strong> guarda a conta e os dados que você registra, como operador.</li>
         <li><strong>Google reCAPTCHA (Firebase App Check), quando ativado:</strong> analisa sinais técnicos do navegador para confirmar que o acesso vem do app, e não de um robô. Não recebe seus dados financeiros.</li>
         <li><strong>Vercel:</strong> hospeda o site e a função que consulta cotações; registra dados técnicos das requisições.</li>
-        <li><strong>brapi.dev:</strong> recebe apenas o código do ativo consultado (por exemplo, PETR4), pelo nosso servidor, sem identificar você.</li>
+        <li><strong>brapi.dev:</strong> recebe apenas o código do ativo consultado (por exemplo, PETR4) ou o texto digitado na busca de ativos, pelo nosso servidor, sem identificar você. Seus favoritos e preços-alvo não são enviados.</li>
         <li><strong>Membros de uma casa compartilhada:</strong> se você criar uma casa ou entrar numa, os lançamentos, contas, orçamentos, metas, recorrências e categorias dela ficam visíveis e editáveis para todos os membros, que também veem o seu nome de exibição (nunca o seu e-mail). Seus investimentos continuam só seus.</li>
         <li><strong>Banco Central do Brasil, AwesomeAPI e rss2json:</strong> fornecem indicadores, câmbio e notícias públicas; o seu navegador consulta esses serviços diretamente, sem enviar dados da sua conta.</li>
         <li><strong>Monitoramento de erros (Sentry), quando ativado:</strong> recebe a descrição técnica de falhas do app (tipo do erro, página e navegador), sem dados financeiros, nome ou e-mail.</li>

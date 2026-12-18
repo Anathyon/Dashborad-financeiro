@@ -3,11 +3,30 @@
 /* `dark:` segue a classe .dark no <html> (escolha do usuário), e não só a preferência do sistema. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Movimento: as variantes motion-safe/motion-reduce seguem a preferência do sistema E a do painel de acessibilidade
+ * (data-motion="reduce" no <html>). Animação nova usa motion-safe:..., nunca animação incondicional.
+ */
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:where(html:not([data-motion='reduce']) *) { @slot; }
+  }
+}
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) { @slot; }
+  &:where([data-motion='reduce'] *) { @slot; }
+}
+
 @theme {
   --color-brand-50: #ecfdf5;
+  /* 100–300: fundos e bordas suaves; 800: texto sobre o fundo 50 (contraste ≥ 7:1) */
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
   --color-brand-500: #10b981;
   --color-brand-600: #059669;
   --color-brand-700: #047857;
+  --color-brand-800: #065f46;
   /* Fundo de cards, campos e menus (o "branco" que vira azul-escuro no modo escuro). */
   --color-surface: #ffffff;
   /* Fundos sólidos com texto branco: iguais nos dois temas e com contraste ≥ 4,5:1 para o branco. */
@@ -16,6 +35,24 @@
   --color-positive: #047857;
   --color-negative: #dc2626;
   --font-sans: 'Inter', system-ui, sans-serif;
+
+  /* Animações (sempre com motion-safe:, para respeitar "reduzir movimento"). */
+  --animate-fade-up: fade-up 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-fade-in: fade-in 0.4s ease-out both;
+  --animate-page-in: fade-in 0.25s ease-out both;
+  --animate-draw: draw 2.2s cubic-bezier(0.4, 0, 0.2, 1) both;
+  --animate-float: float 9s ease-in-out infinite;
+  --animate-ticker: ticker 45s linear infinite;
+  --animate-grow-x: grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  /* traço que se desenha: o elemento define stroke-dasharray/offset com o comprimento do caminho */
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  @keyframes float { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(14px, -18px, 0); } }
+  /* faixa de cotações: o conteúdo vem duplicado, então andar metade da largura fecha o ciclo sem salto */
+  @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  @keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 }
 
 /* Cores dos gráficos (SVG aceita var() nos atributos fill/stroke). Conferidas no validador de paleta. */
@@ -52,7 +89,10 @@
     --color-slate-900: #f3f6f9;
     --color-brand-50: #0b2a20;
     --color-brand-100: #0f3a2c;
+    --color-brand-200: #14503b;
+    --color-brand-300: #1f7a58;
     --color-brand-700: #6ee7b7;
+    --color-brand-800: #a7f3d0;
     --color-emerald-600: #34d399;
     --color-emerald-700: #6ee7b7;
     --color-red-50: #35141a;
@@ -83,4 +123,101 @@ body { @apply bg-slate-50 text-slate-900 antialiased; }
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Acessibilidade (painel em src/features/a11y; atributos aplicados por src/lib/a11y.ts e public/theme-init.js)
+ * ---------------------------------------------------------------------------------------------- */
+
+/* Reduzir movimento (sistema ou painel): nenhuma animação ou transição perceptível. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+html[data-motion='reduce'] *, html[data-motion='reduce'] *::before, html[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+}
+
+/* Tamanho do texto: tudo em rem cresce junto (texto e espaços), como o zoom do navegador. */
+html[data-text='115'] { font-size: 115%; }
+html[data-text='130'] { font-size: 130%; }
+html[data-text='150'] { font-size: 150%; }
+
+/* Alto contraste: textos secundários e bordas mais escuros (claro) ou mais claros (escuro), sem tons apagados. */
+html[data-contrast='high'] {
+  --color-slate-200: #64748b;
+  --color-slate-300: #475569;
+  --color-slate-400: #334155;
+  --color-slate-500: #1e293b;
+  --color-slate-600: #0f172a;
+  --color-slate-700: #0f172a;
+  --color-brand-700: #065f46;
+  --color-emerald-700: #065f46;
+  --color-red-700: #991b1b;
+  --chart-ink: #1e293b;
+  --chart-grid: #94a3b8;
+  --chart-axis: #475569;
+}
+@media screen {
+  html.dark[data-contrast='high'] {
+    --color-surface: #000000;
+    --color-slate-50: #000000;
+    --color-slate-200: #94a3b8;
+    --color-slate-300: #cbd5e1;
+    --color-slate-400: #e2e8f0;
+    --color-slate-500: #f1f5f9;
+    --color-slate-600: #ffffff;
+    --color-slate-700: #ffffff;
+    --color-brand-700: #a7f3d0;
+    --color-emerald-700: #a7f3d0;
+    --color-red-700: #fecaca;
+    --chart-ink: #f1f5f9;
+    --chart-grid: #475569;
+    --chart-axis: #94a3b8;
+  }
+}
+
+/* Destacar links: sublinhados sempre (não só a cor diz que é link). */
+html[data-links='underline'] main a, html[data-links='underline'] [role='dialog'] a, html[data-links='underline'] dialog a {
+  text-decoration-line: underline !important;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 2px;
+}
+
+/* Espaçamento de texto (WCAG 1.4.12): mais altura de linha e espaço entre letras e palavras. */
+html[data-spacing='wide'] body { line-height: 1.7; letter-spacing: 0.04em; word-spacing: 0.12em; }
+html[data-spacing='wide'] p { margin-bottom: 0.4em; }
+
+/* Fonte legível: letras mais abertas e distintas (I/l/1, O/0) com as fontes que já existem nos aparelhos. */
+html[data-font='legible'] body, html[data-font='legible'] input, html[data-font='legible'] select, html[data-font='legible'] textarea, html[data-font='legible'] button {
+  font-family: 'Atkinson Hyperlegible', Verdana, Tahoma, 'DejaVu Sans', 'Segoe UI', sans-serif;
+}
+
+/* Cursor grande (48 px, contorno branco para aparecer em qualquer fundo). */
+html[data-cursor='big'], html[data-cursor='big'] * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 24 24'%3E%3Cpath d='M4 2l15 11.5-6.6.9 3.9 7.2-2.7 1.4-3.8-7.3L4 20z' fill='%23000' stroke='%23fff' stroke-width='1.3' stroke-linejoin='round'/%3E%3C/svg%3E") 4 2, auto !important;
+}
+html[data-cursor='big'] :is(a, button, [role='button'], summary, label, select, input[type='checkbox'], input[type='radio']) {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 24 24'%3E%3Cpath d='M9 2.5a1.5 1.5 0 0 1 3 0V10l1-.2a1.5 1.5 0 0 1 3 .3v.7l1-.1a1.5 1.5 0 0 1 2.5 1.1V17c0 3-2.2 5.5-5.5 5.5h-1.6c-1.9 0-3.4-.9-4.5-2.4L4.6 15a1.6 1.6 0 0 1 2.6-1.8L9 15z' fill='%23000' stroke='%23fff' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") 14 2, pointer !important;
+}
+html[data-cursor='big'] :is(input:not([type='checkbox']):not([type='radio']), textarea) { cursor: text !important; }
+
+/* Foco reforçado: contorno grosso e de cor contrastante em tudo que recebe o foco pelo teclado. */
+html[data-focus='strong'] :focus-visible {
+  outline: 3px solid #f59e0b !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px rgb(15 23 42 / 0.85) !important;
+}
+
+
+/* Faixa de indicadores do painel: para enquanto o mouse está em cima (o botão de pausa cobre teclado e toque). */
+.ticker-track:hover { animation-play-state: paused; }
+
+/* Entrada em cascata dos blocos de uma página (.stagger no contêiner), só com movimento liberado. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduce']) .stagger > * { animation: var(--animate-fade-up); }
+  html:not([data-motion='reduce']) .stagger > :nth-child(2) { animation-delay: 40ms; }
+  html:not([data-motion='reduce']) .stagger > :nth-child(3) { animation-delay: 80ms; }
+  html:not([data-motion='reduce']) .stagger > :nth-child(4) { animation-delay: 120ms; }
+  html:not([data-motion='reduce']) .stagger > :nth-child(5) { animation-delay: 160ms; }
+  html:not([data-motion='reduce']) .stagger > :nth-child(n + 6) { animation-delay: 200ms; }
 }

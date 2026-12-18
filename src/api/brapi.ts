@@ -12,10 +12,24 @@ export interface Quote {
   name: string
   price: number
   changePct: number
+  /** dados do dia e de 52 semanas: podem faltar (ativo sem negócios, provedor sem o dado) */
+  change?: number
+  previousClose?: number
+  open?: number
+  dayHigh?: number
+  dayLow?: number
+  volume?: number
+  marketCap?: number
+  yearLow?: number
+  yearHigh?: number
+  /** ícone do ativo (só do domínio da brapi, conferido no proxy) */
+  logo?: string
+  /** hora da cotação (ISO) */
+  time?: string
 }
 
 /** Cabeçalhos do proxy: o ID token do Firebase e, quando o App Check está ligado, o token dele. */
-async function proxyHeaders(): Promise<Record<string, string>> {
+export async function proxyHeaders(): Promise<Record<string, string>> {
   const [idToken, appCheckToken] = await Promise.all([getIdToken(), getAppCheckToken()])
   if (!idToken) throw new HttpError('http', 'Não autenticado', 401)
   return appCheckToken ? { Authorization: `Bearer ${idToken}`, 'X-Firebase-AppCheck': appCheckToken } : { Authorization: `Bearer ${idToken}` }

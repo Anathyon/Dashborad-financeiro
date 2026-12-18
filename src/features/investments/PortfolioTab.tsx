@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
+import { useSearchParams } from 'react-router-dom'
 import { RankedBars } from '@/components/ui/RankedBars'
 import { Button, Card, ErrorState, Field, inputClass, StatCard } from '@/components/ui/primitives'
 import { ASSET_CLASS_LABELS, assetCurrency, assetKey, INDEXER_LABELS, type Investment } from '@/db'
@@ -38,13 +39,29 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
   /** posição cujo preço está sendo informado */
   const [pricing, setPricing] = useState<string | null>(null)
   const [showAll, setShowAll] = useState(false)
+  // "Registrar compra" na página de um ativo chega com ?comprar=PETR4 (e &classe=fii): o formulário já abre preenchido
+  const [params, setParams] = useSearchParams()
+  const [prefill] = useState(() => {
+    const ticker = params.get('comprar')?.trim().toUpperCase()
+    return ticker && /^[A-Z0-9]{4,10}$/.test(ticker) ? { ticker, assetClass: params.get('classe') === 'fii' ? 'fii' as const : 'stock' as const } : undefined
+  })
+  // ...e o parâmetro sai do endereço (recarregar a página não preenche de novo)
+  useEffect(() => {
+    if (!params.has('comprar')) return
+    const next = new URLSearchParams(params)
+    next.delete('comprar')
+    next.delete('classe')
+    setParams(next, { replace: true })
+  }, [params, setParams])
+
   const { register, handleSubmit, reset, setFocus, setError, control, formState: { errors, isSubmitting } } =
-    useForm<InvestmentForm>({ resolver: zodResolver(investmentSchema), defaultValues: empty(), shouldUnregister: true })
+    useForm<InvestmentForm>({ resolver: zodResolver(investmentSchema), defaultValues: prefill ? { ...empty(), ...prefill } : empty(), shouldUnregister: true })
 
   // reset() zera as referências dos campos no React Hook Form e elas só voltam depois da próxima
   // renderização: pedir o foco no mesmo instante do reset não faz nada. Por isso o foco é feito aqui.
-  const [focusRequest, setFocusRequest] = useState(0)
-  useEffect(() => { if (focusRequest > 0) setFocus('ticker') }, [focusRequest, setFocus])
+  const [focusRequest, setFocusRequest] = useState<{ n: number; field: 'ticker' | 'quantity' }>({ n: prefill ? 1 : 0, field: prefill ? 'quantity' : 'ticker' })
+  useEffect(() => { if (focusRequest.n > 0) setFocus(focusRequest.field) }, [focusRequest, setFocus])
+  const focusField = (field: 'ticker' | 'quantity' = 'ticker') => setFocusRequest((r) => ({ n: r.n + 1, field }))
 
   const [kind, assetClass, indexer] = useWatch({ control, name: ['kind', 'assetClass', 'indexer'] })
   const currency = assetCurrency(assetClass)
@@ -77,7 +94,7 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
     // depois de adicionar, mantém tipo de operação, classe e data para lançar várias seguidas; limpa o resto
     reset(editing ? empty() : { ...empty(), kind: v.kind, assetClass: v.assetClass, purchaseDate: v.purchaseDate })
     setEditing(null)
-    setFocusRequest((n) => n + 1)
+    focusField()
   })
 
   const startEdit = (op: Investment) => {
@@ -87,7 +104,7 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
       purchaseDate: op.purchaseDate, fees: op.fees, fxRate: op.fxRate, indexer: op.indexer, rate: op.rate, maturityDate: op.maturityDate, taxExempt: op.taxExempt === true,
     }))
     window.scrollTo({ top: 0, behavior: 'smooth' })
-    setFocusRequest((n) => n + 1)
+    focusField()
   }
 
   const history = [...ops.items].sort((a, b) => -operationOrder(a, b))

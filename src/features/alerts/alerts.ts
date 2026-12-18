@@ -1,4 +1,4 @@
-import type { Account, Recurring, Transaction, Transfer } from '@/db'
+import type { Account, Recurring, Transaction, Transfer, WatchItem } from '@/db'
 import { buildInvoices } from '@/features/accounts/invoices'
 import type { Position, Sale } from '@/features/investments/positions'
 import { darfs, monthlyTax } from '@/features/investments/tax'
@@ -12,7 +12,7 @@ import { formatMoney, type Currency } from '@/lib/money'
  * Central de alertas: o que pede atenção agora, calculado só com os dados já gravados (nada de rede).
  * Cada alerta tem um id estável (mesma situação = mesmo id), para poder ser dispensado e não voltar.
  */
-export type AlertKind = 'budget' | 'invoice' | 'recurring' | 'maturity' | 'darf'
+export type AlertKind = 'budget' | 'invoice' | 'recurring' | 'maturity' | 'darf' | 'price'
 /** critical: já passou do ponto (estourou, venceu) · warning: falta pouco · info: lembrete */
 export type AlertLevel = 'critical' | 'warning' | 'info'
 
@@ -37,6 +37,7 @@ export const ALERT_KIND_LABELS: Record<AlertKind, string> = {
   recurring: 'Conta recorrente',
   maturity: 'Renda fixa',
   darf: 'Imposto',
+  price: 'Preço-alvo',
 }
 
 /** "hoje", "amanhã", "em 3 dias" — ou "há 2 dias" para o que já passou. */
@@ -137,6 +138,28 @@ export function darfAlerts(sales: readonly Sale[], today: string): Alert[] {
       date: d.dueDate,
       to: '/investimentos?aba=ir',
     }))
+}
+
+/**
+ * Favoritos que chegaram ao preço-alvo. O id leva o alvo e o sentido: dispensado, o aviso só volta se o alvo mudar.
+ * `prices`: cotação atual por código (os sem cotação ficam de fora).
+ */
+export function priceAlerts(items: readonly WatchItem[], prices: ReadonlyMap<string, number>): Alert[] {
+  const out: Alert[] = []
+  for (const w of items) {
+    const price = prices.get(w.id)
+    if (w.target === undefined || !w.direction || price === undefined) continue
+    if (w.direction === 'above' ? price < w.target : price > w.target) continue
+    out.push({
+      id: `price:${w.id}:${w.direction}:${w.target}`,
+      kind: 'price',
+      level: 'warning',
+      title: `${w.id} ${w.direction === 'above' ? 'subiu acima de' : 'caiu abaixo de'} ${formatBRL(w.target)}`,
+      detail: `Cotação de ${formatBRL(price)} · seu preço-alvo foi atingido`,
+      to: `/ativos/${w.id}`,
+    })
+  }
+  return out
 }
 
 const LEVEL_ORDER: Record<AlertLevel, number> = { critical: 0, warning: 1, info: 2 }

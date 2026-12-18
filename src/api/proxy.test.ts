@@ -10,7 +10,7 @@ function setup(over: Partial<Parameters<typeof createQuoteHandler>[0]> = {}) {
   const fetchImpl = vi.fn(async () => upstreamOk())
   const handler = createQuoteHandler({
     brapiToken: 'SERVER_SECRET', projectId: PROJECT, verifyToken: async (t) => { if (t !== 'good') throw new Error('bad'); return 'uid-1' },
-    fetchImpl: fetchImpl as unknown as typeof fetch, ...over,
+    fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async () => {}, ...over,
   })
   const call = (qs = '?ticker=PETR4', init: RequestInit = { headers: { Authorization: 'Bearer good' } }) =>
     handler(new Request(`https://app.test/api/quote${qs}`, init))
@@ -23,7 +23,7 @@ describe('proxy /api/quote', () => {
     const res = await call()
     expect(res.status).toBe(200)
     const body = await res.json()
-    expect(body).toEqual({ symbol: 'PETR4', name: 'Petrobras', price: 41.2, changePct: -1.3 })
+    expect(body).toEqual({ symbol: 'PETR4', name: 'Petrobras', price: 41.2, changePct: -1.3, marketCap: 123 })
     expect(JSON.stringify(body)).not.toContain('SERVER_SECRET')
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://brapi.dev/api/quote/PETR4')
@@ -73,6 +73,51 @@ describe('proxy /api/quote', () => {
       expect(res.status).toBe(expected)
       expect(await res.text()).not.toContain('leak')
     }
+  })
+
+  it('consulta recusada por concorrência (429 da brapi) é repetida depois de uma espera', async () => {
+    const waits: number[] = []
+    const replies = [new Response('', { status: 429 }), upstreamOk()]
+    const fetchImpl = vi.fn(async () => replies.shift()!)
+    const { call } = setup({ fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
+    expect((await call()).status).toBe(200)
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(waits).toEqual([500])
+  })
+
+  it('desiste depois de duas novas tentativas e responde 429', async () => {
+    const waits: number[] = []
+    const fetchImpl = vi.fn(async () => new Response('', { status: 429 }))
+    const { call } = setup({ fetchImpl: fetchImpl as unknown as typeof fetch, sleep: async (ms) => { waits.push(ms) } })
+    const res = await call()
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ error: 'upstream_rate_limited' })
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(waits).toEqual([500, 1500])
+  })
+
+  it('uma consulta ao provedor por vez (a brapi atende uma por token)', async () => {
+    let running = 0
+    let peak = 0
+    const fetchImpl = vi.fn(async () => {
+      running++
+      peak = Math.max(peak, running)
+      await new Promise((r) => setTimeout(r, 5))
+      running--
+      return upstreamOk()
+    })
+    const { call } = setup({ fetchImpl: fetchImpl as unknown as typeof fetch })
+    const results = await Promise.all(['PETR4', 'VALE3', 'ITUB4'].map((t) => call(`?ticker=${t}`)))
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200])
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+    expect(peak).toBe(1)
+  })
+
+  it('uma falha não trava a fila das próximas consultas', async () => {
+    const replies = [() => { throw new TypeError('boom') }, () => upstreamOk()]
+    const { call } = setup({ fetchImpl: vi.fn(async () => replies.shift()!()) as unknown as typeof fetch })
+    const [a, b] = await Promise.all([call('?ticker=PETR4'), call('?ticker=VALE3')])
+    expect([a.status, b.status]).toEqual([502, 200])
   })
 
   it('falha de rede no provedor vira 502', async () => {

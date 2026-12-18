@@ -9,7 +9,7 @@ import { toPlainJson } from '@/lib/docs'
 import { firestore } from '@/lib/firebase'
 
 /** Todas as coleções da área pessoal (users/{uid}/…): o que a exportação leva e a exclusão apaga. */
-export const PERSONAL_COLLECTIONS = [...SHARED_COLLECTIONS, 'investments', 'dividends', 'prices', 'snapshots', 'consents', 'memberships'] as const
+export const PERSONAL_COLLECTIONS = [...SHARED_COLLECTIONS, 'investments', 'dividends', 'prices', 'snapshots', 'consents', 'watchlist', 'memberships'] as const
 
 const BATCH_SIZE = 400
 

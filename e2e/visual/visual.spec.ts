@@ -40,7 +40,7 @@ for (const theme of ['light', 'dark'] as const) {
       await addTransaction(page, { type: 'Despesa', description: 'Mercado', amount: '650.40' })
       await shot(page, `transacoes-${theme}.png`)
       await openPage(page, 'Visão geral')
-      await expect(page.getByText('Mercado', { exact: true })).toBeVisible()
+      await expect(page.getByRole('main').getByText('Mercado', { exact: true })).toBeVisible() // no menu também existe "Mercado"
       await shot(page, `visao-geral-${theme}.png`)
       await openPage(page, 'Calculadoras')
       await shot(page, `calculadoras-${theme}.png`)

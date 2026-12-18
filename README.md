@@ -1,24 +1,27 @@
 # FinDash — dashboard financeiro pessoal
 
-Receitas e despesas, contas e cartões, orçamentos e metas, carteira de investimentos com IR, notícias e calculadoras
-financeiras em um só lugar. Interface em português do Brasil, para celular e desktop, com modo escuro, uso offline e
-instalação como aplicativo (PWA).
+Receitas e despesas, contas e cartões, orçamentos e metas, carteira de investimentos com IR, cotações e dados públicos
+dos ativos da B3, notícias e calculadoras financeiras em um só lugar. Interface em português do Brasil, para celular e
+desktop, com modo escuro, ferramentas de acessibilidade, uso offline e instalação como aplicativo (PWA).
 
 ## Funcionalidades
 
 | Área | O que faz |
 |---|---|
-| **Visão geral** | Saldo, receitas, despesas e taxa de poupança do mês (com variação contra o mês anterior), receitas × despesas dos últimos meses, despesas por categoria, últimas transações e painel de mercado (Selic, CDI, IPCA, dólar e cripto). |
+| **Visão geral** | Saudação com a frase do mês e o saldo das contas, faixa de indicadores (Selic, CDI, IPCA, dólar, euro e bitcoin), primeiros passos para quem está começando, saldo, receitas, despesas e taxa de poupança do mês (com variação contra o mês anterior), receitas × despesas dos últimos meses, despesas por categoria e últimas transações. |
 | **Transações** | Receitas e despesas com categoria, conta e etiquetas; compras parceladas; busca, filtros e navegação por mês ou período; exportação em CSV. Funciona offline: grava no aparelho e sincroniza ao voltar a conexão. |
 | **Recorrentes** | Salário, aluguel e assinaturas que se repetem (semanal, mensal ou anual): o app cria cada lançamento na data, sem duplicar entre aparelhos. |
 | **Importar** | Extratos em CSV e OFX dos bancos, com prévia, detecção de duplicados e regras de categorização automática. |
 | **Contas** | Contas correntes, poupança, dinheiro e cartões de crédito (com fatura, fechamento e vencimento), saldos e transferências, em real, dólar ou euro. |
 | **Planejamento** | Orçamento mensal por categoria e metas de patrimônio com aporte mensal necessário. |
 | **Investimentos** | Compras e vendas de ações, FIIs, renda fixa (pré, CDI, IPCA e Selic), cripto e ativos no exterior; posições com preço médio, cotação, resultado e alocação; proventos; evolução mensal e comparação com o Ibovespa; estimativa de IR e DARF. |
+| **Mercado** | Busca de ações, FIIs, ETFs e BDRs da B3 por código ou nome e explorador por tipo (mais negociados, maiores altas e baixas, valor de mercado). Cada ativo tem página própria: cotação (com atraso de até 30 minutos), gráfico de 1 mês a todo o histórico, rentabilidade com e sem a inflação, simulação de quanto renderia um valor investido, indicadores (valuation, rentabilidade, endividamento, crescimento; P/VP, vacância e dados do fundo nos FIIs), proventos com a estimativa da sua posição, resultados anuais, preço justo (Graham e Bazin) e checklist de longo prazo. Favoritos com alerta de preço no sino. |
 | **Alertas** | Orçamento estourando, fatura vencendo, conta recorrente chegando, título vencendo e DARF do mês, com lembretes opcionais do navegador. |
 | **Casa compartilhada** | Lançamentos, contas, orçamentos, metas, recorrências e categorias divididos com quem mora com você, por convite de uso único. Investimentos continuam pessoais. |
 | **Relatórios** | Relatório do período para imprimir ou salvar em PDF e links de acompanhamento de cada ativo. |
 | **Calculadoras** | Juros compostos, renda fixa com IR, independência financeira, financiamento (Price e SAC) e preço justo/teto (Graham, Bazin e Gordon). |
+| **Praticidade** | Busca rápida (Ctrl + K) para ir a qualquer página, fazer ações e abrir ativos; novo lançamento de qualquer tela (botão no menu, botão flutuante no celular ou Alt + Shift + N); menu agrupado em Dia a dia, Planejar e Investir. |
+| **Acessibilidade** | Painel (botão com o símbolo de acessibilidade ou Alt + Shift + A, também na tela de login) com tamanho do texto, alto contraste, destaque de links, espaçamento do texto, fonte mais legível, guia de leitura, redução de animações, cursor grande, foco reforçado, leitura em voz alta e o caminho para o VLibras. As escolhas ficam no aparelho e valem antes de a página aparecer. |
 | **Conta e privacidade** | Confirmação de e-mail, verificação em duas etapas opcional, aceite dos termos, exportação de todos os dados e exclusão da conta. |
 
 > A estimativa de IR é uma ajuda para o planejamento, não substitui a apuração de um contador nem o programa da Receita.
@@ -51,7 +54,7 @@ Todas estão comentadas em [`.env.example`](.env.example). Resumo:
 | Variável | Para quê | Navegador? |
 |---|---|---|
 | `VITE_FIREBASE_*` (6) | Configuração do app web do Firebase. **Obrigatórias.** | Sim (são públicas por design; quem protege os dados são as regras do Firestore) |
-| `BRAPI_TOKEN` | Cotações da B3 pela [brapi.dev](https://brapi.dev). O plano gratuito só tem 3 meses de histórico. | **Não** |
+| `BRAPI_TOKEN` | Cotações e dados públicos da B3 pela [brapi.dev](https://brapi.dev) (veja a cota abaixo). O plano gratuito só tem 3 meses de histórico. | **Não** |
 | `VITE_LEGAL_CONTROLLER`, `VITE_LEGAL_DOCUMENT`, `VITE_LEGAL_CONTACT_EMAIL` | Responsável pelos dados nos Termos e na Política de privacidade. | Sim |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_*`) | Redis da Upstash: limite de requisições e cache das cotações compartilhados entre instâncias. | Não |
 | `QUOTE_GLOBAL_LIMIT_PER_MINUTE` | Consultas à brapi por minuto, somando todos (padrão 300). | Não |
@@ -64,6 +67,19 @@ Todas estão comentadas em [`.env.example`](.env.example). Resumo:
 Sem as variáveis do Firebase o app mostra uma tela de configuração incompleta em vez de uma página em branco.
 Em desenvolvimento, o Vite serve `/api/quote` com a mesma lógica da função da Vercel (lendo `BRAPI_TOKEN` do `.env`).
 Todo recurso opcional fica desligado enquanto a variável dele estiver vazia.
+
+**Cota da brapi.** O plano usado hoje permite **1.000 consultas por 30 dias** (janela móvel) e **uma consulta por vez**
+(pedidos simultâneos voltam com erro 429). Busca e explorador (`/api/quote/list`) não gastam essa cota. Para render o
+máximo, o proxy:
+
+- faz uma fila (uma consulta à brapi de cada vez) e tenta de novo depois de um 429, com espera de 0,5 s e 1,5 s;
+- guarda cada resposta para todos os usuários: cotação 15 min (o plano entrega com até 30 min de atraso), histórico
+  diário 30 min, histórico mensal e fundamentos 6 h, busca 1 h, explorador 10 min;
+- monta a página de um ativo com só duas consultas (fundamentos + histórico mensal numa, o diário de 1 ano na outra);
+- avisa no log da função quando restam 100 consultas ou menos.
+
+Sem o Redis da Upstash, esse cache vale por instância da função (cada instância nova consulta de novo). Com muitos
+usuários, configure o `KV_*` ou passe para um plano maior.
 
 ### Firebase: o que configurar no console
 
@@ -166,7 +182,11 @@ Decisões que vale conhecer:
   `src/features/households/plan.ts`, usado também pelos testes de regras.
 - **Lógica fora dos componentes**: cálculos (posições, IR, resumos, faturas, recorrências) são funções puras e testadas.
 - **Acessibilidade**: cada gráfico tem uma tabela equivalente, cores validadas para daltonismo, navegação por teclado e
-  testes que conferem nomes acessíveis, rótulos e títulos em todas as páginas.
+  testes que conferem nomes acessíveis, rótulos e títulos em todas as páginas. As preferências do painel
+  (`src/lib/a11y.ts`) viram atributos `data-*` no `<html>`; o CSS (`src/index.css`) faz o resto. `public/theme-init.js`
+  aplica tema e acessibilidade antes da primeira pintura.
+- **Movimento**: toda animação usa a variante `motion-safe:` (ou o hook `useReducedMotion`), que segue a preferência do
+  sistema **e** a opção "Reduzir animações" do painel. A faixa de indicadores tem botão de pausa e para com o mouse em cima.
 - **Textos legais**: Termos e Política (`src/features/legal/`) são um **modelo** e precisam de revisão jurídica antes de
   valer. Ao mudar o texto, atualize `LEGAL_VERSION` para pedir um novo aceite.
 

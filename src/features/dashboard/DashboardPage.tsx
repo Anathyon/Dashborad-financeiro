@@ -2,13 +2,12 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RankedBars } from '@/components/ui/RankedBars'
 import { Card, ErrorState, PageHeader, Skeleton, StatCard, type Delta } from '@/components/ui/primitives'
-import type { Budget, Goal, Transaction, Transfer } from '@/db'
+import type { Budget, Goal, Investment, Transaction, Transfer, WatchItem } from '@/db'
 import { useAccounts } from '@/features/accounts/useAccounts'
 import { accountsInBrl } from '@/features/planning/accountsBrl'
 import { budgetRows } from '@/features/planning/budgets'
 import { BudgetSummaryCard, GoalSummaryCard } from '@/features/planning/PlanningSummary'
 import { toBrlTransactions } from '@/features/transactions/currency'
-import { MarketWidget } from '@/features/market/MarketWidget'
 import { expensesByCategory, monthKey, monthlySeries, totals } from '@/features/transactions/summary'
 import { cn } from '@/lib/cn'
 import { formatBRL, formatPct } from '@/lib/format'
@@ -16,6 +15,9 @@ import { formatMoney } from '@/lib/money'
 import { currentMonth } from '@/lib/month'
 import { useCollection } from '@/lib/useCollection'
 import { CashflowChart } from './CashflowChart'
+import { DashboardHero } from './DashboardHero'
+import { FirstSteps } from './FirstSteps'
+import { TickerTape } from './TickerTape'
 
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
@@ -35,7 +37,10 @@ export function DashboardPage() {
   const budgets = useCollection<Budget>('budgets')
   const goals = useCollection<Goal>('goals')
   const transfers = useCollection<Transfer>('transfers', 'date')
-  const { accounts, byId, rates, ratesError } = useAccounts()
+  // os primeiros passos olham também a carteira e os favoritos (o mesmo listener da central de alertas é reaproveitado)
+  const investments = useCollection<Investment>('investments')
+  const watchlist = useCollection<WatchItem>('watchlist')
+  const { accounts, byId, rates, ratesError, loading: accountsLoading } = useAccounts()
   const [now] = useState(() => new Date())
   // todos os totais e gráficos são em reais: lançamentos de contas em dólar/euro entram pela cotação de hoje
   const brl = useMemo(() => toBrlTransactions(items, accounts, rates), [items, accounts, rates])
@@ -49,23 +54,30 @@ export function DashboardPage() {
   const accountBrl = useMemo(() => accountsInBrl(accounts, items, transfers.items, rates), [accounts, items, transfers.items, rates])
 
   const [previous, thisMonth] = [series.at(-2)!, series.at(-1)!]
+  const loadingSteps = [loading, accountsLoading, budgets.loading, goals.loading, investments.loading, watchlist.loading].some(Boolean)
+  const active = accounts.filter((a) => !a.archived)
+  // sem a cotação de uma conta em moeda estrangeira o total sairia menor do que é: nesse caso ele não aparece
+  const accountsTotal = active.length > 0 && active.every((a) => accountBrl.has(a.id))
+    ? active.reduce((total, a) => total + accountBrl.get(a.id)!, 0)
+    : undefined
 
   return (
-    <section className="space-y-6">
+    <section className="stagger space-y-6">
       <PageHeader title="Visão geral" subtitle="Resumo do mês atual e do mercado" />
+      <TickerTape />
+      <DashboardHero now={now} sum={sum} hasMonthItems={monthItems.length > 0} hasAnyItems={items.length > 0} accountsTotal={accountsTotal} loading={loading} />
       {error && <ErrorState error={error} compact />}
       {brl.excluded > 0 && (
         <ErrorState compact title="Totais incompletos" hint={`${brl.excluded} lançamento(s) de contas em moeda estrangeira ficaram fora dos totais porque a cotação está indisponível${ratesError ? '' : ' no momento'}.`} />
       )}
 
-      {!loading && !error && items.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-brand-50 p-5 ring-1 ring-brand-500/20">
-          <div>
-            <p className="font-semibold text-brand-700">Comece registrando sua primeira transação</p>
-            <p className="text-sm text-slate-600">Suas receitas e despesas aparecem aqui em gráficos e totais do mês.</p>
-          </div>
-          <Link to="/transacoes" className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover">Adicionar transação</Link>
-        </div>
+      {!error && !loadingSteps && (
+        <FirstSteps state={{
+          transactions: items.length > 0,
+          accounts: accounts.length > 0,
+          planning: budgets.items.length > 0 || goals.items.length > 0,
+          investing: investments.items.length > 0 || watchlist.items.length > 0,
+        }} />
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -111,8 +123,6 @@ export function DashboardPage() {
           </ul>
         </Card>
       )}
-
-      <MarketWidget />
     </section>
   )
 }

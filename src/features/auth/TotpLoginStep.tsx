@@ -37,7 +37,7 @@ export function TotpLoginStep({ resolver, onBack, onDone }: {
       onSubmit={(e) => { e.preventDefault(); void submit() }}
       noValidate
       aria-labelledby="duas-etapas-titulo"
-      className="w-full max-w-sm space-y-4 rounded-2xl bg-surface p-6 shadow-sm ring-1 ring-slate-200 sm:p-8"
+      className="w-full space-y-4 bg-surface"
     >
       <div className="flex items-center gap-2">
         <ShieldCheck size={28} className="text-brand-700" aria-hidden />

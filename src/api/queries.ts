@@ -33,6 +33,12 @@ export function useBrlRates(enabled = true) {
 export const useNews = (source: NewsSource) =>
   useQuery({ queryKey: ['news', source.id], queryFn: () => fetchNews(source), staleTime: 10 * 60_000 })
 
+/**
+ * Cotações valem 5 minutos no navegador. O plano da brapi tem cota mensal e entrega os dados com até 30 minutos de
+ * atraso; o proxy guarda cada cotação por 15 minutos para todos os usuários.
+ */
+const QUOTE_STALE = 5 * 60_000
+
 const isCrypto = (assetClass: AssetClass) => assetClass === 'crypto'
 // Ações e FIIs vêm da B3 (proxy); cripto vem da AwesomeAPI. O provedor faz parte da chave do cache.
 const quoteKey = (assetClass: AssetClass, ticker: string) =>
@@ -46,7 +52,7 @@ export const useQuote = (ticker: string, enabled = true) =>
     queryKey: quoteKey('stock', ticker),
     queryFn: () => quoteFetcher('stock', ticker),
     enabled: enabled && ticker.trim().length >= 4,
-    staleTime: 60_000,
+    staleTime: QUOTE_STALE,
   })
 
 /**
@@ -59,7 +65,7 @@ export function useQuotes(assets: { ticker: string; assetClass: AssetClass }[]) 
     queries: unique.map(({ assetClass, ticker }) => ({
       queryKey: quoteKey(assetClass, ticker),
       queryFn: () => quoteFetcher(assetClass, ticker),
-      staleTime: 60_000,
+      staleTime: QUOTE_STALE,
     })),
   })
   const byAsset = new Map<string, (typeof results)[number]>()

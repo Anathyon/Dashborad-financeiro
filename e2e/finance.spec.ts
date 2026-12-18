@@ -27,7 +27,8 @@ test('transações: criar, validar, editar, excluir e refletir no resumo', async
   // dashboard reflete
   await openPage(page, 'Visão geral')
   await expect(page.getByText('Taxa de poupança').locator('..')).toContainText('80,0%')
-  await expect(page.getByText('Dólar')).toBeVisible()
+  // a faixa repete o conteúdo para correr sem emendas: basta a primeira ocorrência
+  await expect(page.getByRole('region', { name: 'Indicadores do mercado' }).getByText('Dólar').first()).toBeVisible()
 
   // excluir (confirmação)
   await openPage(page, 'Transações')

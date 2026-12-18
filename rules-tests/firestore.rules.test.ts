@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, getDocs, serverTimestamp, Timestamp } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, deleteField, collection, addDoc, getDocs, serverTimestamp, Timestamp } from 'firebase/firestore'
 import { readFileSync } from 'node:fs'
 import { ASSET_CLASSES, DIVIDEND_KINDS, dividendSchema, INDEXERS, investmentSchema, MAX_FX, MAX_TICKER, MAX_VALUE, RATE_LIMITS, toInvestmentData } from '../src/features/investments/schema'
 import { priceId, assetKey } from '../src/db'
@@ -486,6 +486,34 @@ describe('aceite dos termos (LGPD)', () => {
     await assertFails(consent(bob(), 'alice', '2027-01-01', stamped()))
     await assertFails(consent(alice(), 'bob', LEGAL_VERSION, stamped()))
     await assertFails(setDoc(doc(alice(), `households/h1/consents/${LEGAL_VERSION}`), stamped() as never))
+  })
+})
+
+describe('favoritos do mercado (watchlist)', () => {
+  const watch = (db: never, uid: string, id: string, data: Record<string, unknown>) => setDoc(doc(db, `users/${uid}/watchlist/${id}`), data as never)
+  const stamped = () => ({ createdAt: serverTimestamp(), updatedAt: serverTimestamp() })
+
+  it('favorita um ativo pelo código, com ou sem preço-alvo, e remove o alvo depois', async () => {
+    await assertSucceeds(watch(alice(), 'alice', 'PETR4', stamped()))
+    await assertSucceeds(watch(alice(), 'alice', 'HGLG11', { ...stamped(), target: 150, direction: 'below' }))
+    await assertSucceeds(updateDoc(doc(alice(), 'users/alice/watchlist/PETR4'), { target: 50, direction: 'above', updatedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(alice(), 'users/alice/watchlist/PETR4'), { target: deleteField(), direction: deleteField(), updatedAt: serverTimestamp() }))
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/watchlist/HGLG11')))
+  })
+  it('recusa código inválido, alvo sem sentido (ou o contrário), sentido desconhecido, alvo zerado e campos extras', async () => {
+    await assertFails(watch(alice(), 'alice', 'petr4', stamped()))
+    await assertFails(watch(alice(), 'alice', 'PE', stamped()))
+    await assertFails(watch(alice(), 'alice', 'PETR4', { ...stamped(), target: 50 }))
+    await assertFails(watch(alice(), 'alice', 'PETR4', { ...stamped(), direction: 'above' }))
+    await assertFails(watch(alice(), 'alice', 'PETR4', { ...stamped(), target: 50, direction: 'sideways' }))
+    await assertFails(watch(alice(), 'alice', 'PETR4', { ...stamped(), target: 0, direction: 'above' }))
+    await assertFails(watch(alice(), 'alice', 'PETR4', { ...stamped(), note: 'x' }))
+  })
+  it('é pessoal: outro usuário não lê nem grava, e não existe numa casa', async () => {
+    await assertSucceeds(watch(alice(), 'alice', 'PETR4', stamped()))
+    await assertFails(getDoc(doc(bob(), 'users/alice/watchlist/PETR4')))
+    await assertFails(watch(bob(), 'alice', 'VALE3', stamped()))
+    await assertFails(setDoc(doc(alice(), 'households/h1/watchlist/PETR4'), stamped() as never))
   })
 })
 

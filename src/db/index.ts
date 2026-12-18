@@ -209,6 +209,15 @@ export interface Dividend extends Stamped {
   withheld?: number
 }
 
+/** Ativo acompanhado no Mercado (id: o código, ex.: PETR4), com um preço-alvo opcional para o alerta. */
+export interface WatchItem extends Stamped {
+  id: string
+  /** preço-alvo: avisa quando a cotação chega a ele */
+  target?: number
+  /** sentido do alvo, decidido pela cotação de quando ele foi definido: subir até ele ou cair até ele */
+  direction?: 'above' | 'below'
+}
+
 /** Preço informado à mão para um ativo sem cotação automática (id: `priceId(assetKey)`). */
 export interface ManualPrice extends Stamped {
   id: string

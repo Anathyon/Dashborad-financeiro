@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addAccount, addTransaction, mockExternalApis, openPage, signUp } from './helpers'
+import { mockMarket } from './market-fixtures'
 
 /**
  * Acessibilidade básica de todas as telas, sem dependências extras: todo controle visível tem nome acessível,
@@ -43,6 +44,7 @@ async function audit(page: Page, where: string) {
 
 test.beforeEach(async ({ page }) => {
   await mockExternalApis(page)
+  await mockMarket(page)
 })
 
 test('telas públicas: login, cadastro, termos e privacidade', async ({ page }) => {
@@ -63,10 +65,14 @@ test('todas as páginas do app, com dados', async ({ page }) => {
   await addAccount(page, { name: 'Conta corrente' })
   await openPage(page, 'Transações')
   await addTransaction(page, { type: 'Despesa', description: 'Mercado', amount: '120' })
-  for (const name of ['Visão geral', 'Transações', 'Recorrentes', 'Contas', 'Planejamento', 'Investimentos', 'Notícias', 'Relatórios', 'Calculadoras', 'Configurações']) {
+  for (const name of ['Visão geral', 'Transações', 'Recorrentes', 'Contas', 'Planejamento', 'Investimentos', 'Mercado', 'Notícias', 'Relatórios', 'Calculadoras', 'Configurações']) {
     await openPage(page, name)
     await audit(page, name)
   }
+  await page.goto('/ativos/PETR4')
+  await expect(page.getByRole('heading', { level: 1, name: 'PETR4' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Proventos' })).toBeVisible()
+  await audit(page, 'ativo')
   await page.goto('/importar')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await audit(page, 'importar')
@@ -77,6 +83,35 @@ test('todas as páginas do app, com dados', async ({ page }) => {
   await page.getByRole('button', { name: /^Alertas/ }).first().click()
   await expect(page.getByRole('dialog', { name: 'Alertas' })).toBeVisible()
   await audit(page, 'painel de alertas')
+  await page.keyboard.press('Escape')
+  // janelas globais: busca rápida, lançamento rápido e acessibilidade
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Buscar páginas, ações e ativos' }).fill('in')
+  await audit(page, 'busca rápida')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+Shift+N')
+  await expect(page.getByRole('dialog', { name: 'Novo lançamento' })).toBeVisible()
+  await audit(page, 'lançamento rápido')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Alt+Shift+A')
+  await expect(page.getByRole('dialog', { name: 'Acessibilidade' })).toBeVisible()
+  await audit(page, 'painel de acessibilidade')
+})
+
+test('acessibilidade na tela de login: o painel abre, a escolha vale na hora e continua depois de recarregar', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByRole('button', { name: 'Acessibilidade' }).click()
+  const panel = page.getByRole('dialog', { name: 'Acessibilidade' })
+  await expect(panel).toBeVisible()
+  await panel.getByRole('group', { name: 'Tamanho do texto' }).getByRole('button', { name: /Maior/ }).click()
+  await panel.getByRole('switch', { name: 'Alto contraste' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-text', '130')
+  await expect(page.locator('html')).toHaveAttribute('data-contrast', 'high')
+  await page.reload()
+  // aplicado antes da primeira pintura (theme-init.js), sem depender do React
+  await expect(page.locator('html')).toHaveAttribute('data-text', '130')
+  await expect(page.locator('html')).toHaveAttribute('data-contrast', 'high')
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible()
 })
 
 test('celular: gaveta de menu aberta', async ({ page }) => {
