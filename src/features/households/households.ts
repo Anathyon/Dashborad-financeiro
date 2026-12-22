@@ -83,16 +83,15 @@ export function subscribeOwnMembership(hid: string, uid: string, cb: (member: bo
   }, () => undefined)
 }
 
-/** Convite pelo link; null quando não existe, já foi usado ou venceu. */
+/**
+ * Convite pelo link; null quando não existe, já foi usado ou venceu. Falha de conexão é outra coisa (o convite pode
+ * valer): o erro segue para quem chamou mostrar "tente de novo" em vez de "convite inválido".
+ */
 export async function readInvite(hid: string, code: string): Promise<Invite | null> {
-  try {
-    const snap = await getDoc(doc(firestore, inviteDoc(hid, code)))
-    if (!snap.exists()) return null
-    const invite = { code, householdName: String(snap.get('householdName') ?? 'Casa'), expiresAt: toDate(snap.get('expiresAt')) }
-    return invite.expiresAt.getTime() > Date.now() ? invite : null
-  } catch {
-    return null
-  }
+  const snap = await getDoc(doc(firestore, inviteDoc(hid, code)))
+  if (!snap.exists()) return null
+  const invite = { code, householdName: String(snap.get('householdName') ?? 'Casa'), expiresAt: toDate(snap.get('expiresAt')) }
+  return invite.expiresAt.getTime() > Date.now() ? invite : null
 }
 
 export async function isMemberOf(hid: string, uid: string) {

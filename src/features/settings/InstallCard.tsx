@@ -9,13 +9,13 @@ export function InstallCard() {
   return (
     <Card title="Aplicativo">
       {state === 'installed' ? (
-        <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={16} aria-hidden /> O FinDash está instalado neste aparelho.</p>
+        <p className="flex items-center gap-2 text-sm text-emerald-700"><CheckCircle2 size={16} aria-hidden /> O Prumo está instalado neste aparelho.</p>
       ) : (
         <div className="space-y-3 text-sm text-slate-600">
-          <p>Instale o FinDash para abrir direto da tela inicial, em janela própria, como um aplicativo.</p>
+          <p>Instale o Prumo para abrir direto da tela inicial, em janela própria, como um aplicativo.</p>
           {state === 'available' ? (
             <Button type="button" onClick={() => promptInstall().then((ok) => setDeclined(!ok))} className="inline-flex items-center gap-2">
-              <Download size={16} aria-hidden /> Instalar o FinDash
+              <Download size={16} aria-hidden /> Instalar o Prumo
             </Button>
           ) : (
             <ul className="list-disc space-y-1 pl-5">

@@ -76,7 +76,7 @@ describe('segunda etapa do login', () => {
     const resolver = resolverWith(['totp'])
     expect(mfa.totpChallenge(coded('auth/multi-factor-auth-required', { resolver }))).toBe(resolver)
     expect(() => mfa.totpChallenge(coded('auth/multi-factor-auth-required', { resolver: resolverWith(['phone']) })))
-      .toThrow(expect.objectContaining({ code: 'findash/mfa-unsupported' }))
+      .toThrow(expect.objectContaining({ code: 'prumo/mfa-unsupported' }))
   })
 
   it('conclui com o código do fator TOTP', async () => {
@@ -133,7 +133,7 @@ describe('confirmação de identidade com 2FA', () => {
   it('com 2FA, pede o código e conclui com ele', async () => {
     const resolver = resolverWith(['totp'])
     vi.mocked(firebaseAuth.reauthenticateWithCredential).mockRejectedValueOnce(mfaError(resolver)).mockRejectedValueOnce(mfaError(resolver))
-    await expect(reauthenticate(user, 'senha')).rejects.toMatchObject({ code: 'findash/totp-required' })
+    await expect(reauthenticate(user, 'senha')).rejects.toMatchObject({ code: 'prumo/totp-required' })
     await reauthenticate(user, 'senha', '654321')
     expect(resolver.resolveSignIn).toHaveBeenCalledWith({ kind: 'sign-in', uid: 'h0', code: '654321' })
   })
@@ -155,8 +155,8 @@ describe('ativar e desativar (Configurações)', () => {
 
     expect(firebaseAuth.reauthenticateWithCredential).toHaveBeenCalled()
     expect(screen.getByLabelText('Chave secreta')).toHaveTextContent('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')
-    expect(screen.getByRole('link', { name: 'Abrir no aplicativo autenticador' })).toHaveAttribute('href', 'otpauth://totp/FinDash:ana@exemplo.com?secret=X')
-    expect(fake.secret.generateQrCodeUrl).toHaveBeenCalledWith('ana@exemplo.com', 'FinDash')
+    expect(screen.getByRole('link', { name: 'Abrir no aplicativo autenticador' })).toHaveAttribute('href', 'otpauth://totp/Prumo:ana@exemplo.com?secret=X')
+    expect(fake.secret.generateQrCodeUrl).toHaveBeenCalledWith('ana@exemplo.com', 'Prumo')
 
     fireEvent.change(screen.getByLabelText('Código do aplicativo autenticador'), { target: { value: '123456' } })
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Ativar' })) })

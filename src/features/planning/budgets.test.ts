@@ -5,12 +5,13 @@ const budget = (category: string, limit: number, id = category): Budget => ({ id
 const exp = (category: string, amount: number, type: Transaction['type'] = 'expense') => ({ type, category, amount })
 
 describe('budgetLevel', () => {
-  it('ok até 79,99%, atenção a partir de 80% e estourado a partir de 100%', () => {
+  it('ok até 79,99%, atenção de 80% a 100% (no limite) e estourado acima disso', () => {
     expect(budgetLevel(0)).toBe('ok')
     expect(budgetLevel(0.7999)).toBe('ok')
     expect(budgetLevel(0.8)).toBe('warning')
     expect(budgetLevel(0.9999)).toBe('warning')
-    expect(budgetLevel(1)).toBe('over')
+    expect(budgetLevel(1)).toBe('warning')
+    expect(budgetLevel(1.0001)).toBe('over')
     expect(budgetLevel(3)).toBe('over')
   })
 })

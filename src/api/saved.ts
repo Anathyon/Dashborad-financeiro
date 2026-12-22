@@ -6,7 +6,7 @@ import { getSessionUid } from '@/lib/authToken'
  * o último dado continua na tela, com a hora dele. Só dados públicos de mercado. A chave termina no uid, então sai junto
  * com os outros dados do usuário quando ele exclui a conta (ver accountData.ts).
  */
-const PREFIX = 'findash:mercado:'
+const PREFIX = 'prumo:mercado:'
 /** Mais velho que isso não serve nem de referência. */
 export const SAVED_MAX_AGE = 7 * 24 * 3600_000
 /** Teto de consultas guardadas por usuário; acima disso saem as mais antigas. */

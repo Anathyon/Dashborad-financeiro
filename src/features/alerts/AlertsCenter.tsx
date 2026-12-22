@@ -67,7 +67,7 @@ function RemindersControl() {
       ) : (
         <button type="button" onClick={() => void reminders.enable()} className="font-medium text-brand-700 hover:underline">Ativar lembretes do navegador</button>
       )}
-      <p className="mt-1 text-xs text-slate-500">No máximo um por dia, com o FinDash aberto ou ao abrir: o app não envia nada com ele fechado.</p>
+      <p className="mt-1 text-xs text-slate-500">No máximo um por dia, com o Prumo aberto ou ao abrir: o app não envia nada com ele fechado.</p>
     </div>
   )
 }

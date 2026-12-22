@@ -96,11 +96,29 @@ describe('?ticker=: cotação pelo retrato do mercado (lista da brapi, sem gasta
     expect((await call('?ticker=ZERO3')).status).toBe(404) // preço zero na lista e desconhecido na consulta individual
   })
 
-  it('lista fora do ar: cai na consulta individual e não guarda retrato nenhum', async () => {
-    const { call, urls } = setup((url) => (url.includes('/list') ? new Response('', { status: 500 }) : market(url.replace(/PETR4|VALE3/, 'XPTO3'))))
+  it('lista fora do ar: cai na consulta individual, não guarda retrato e só tenta a lista de novo depois de 1 min', async () => {
+    let t = OPEN
+    const { call, urls } = setup((url) => (url.includes('/list') ? new Response('', { status: 500 }) : market(url.replace(/PETR4|VALE3|ITUB4/, 'XPTO3'))), { now: () => t })
     expect((await call('?ticker=PETR4')).status).toBe(200)
     expect((await call('?ticker=VALE3')).status).toBe(200)
-    expect(urls()).toEqual([LIST_1, 'https://brapi.dev/api/quote/PETR4', LIST_1, 'https://brapi.dev/api/quote/VALE3'])
+    expect(urls()).toEqual([LIST_1, 'https://brapi.dev/api/quote/PETR4', 'https://brapi.dev/api/quote/VALE3'])
+    t = OPEN + 61_000
+    expect((await call('?ticker=ITUB4')).status).toBe(200)
+    expect(urls().slice(3)).toEqual([LIST_1, 'https://brapi.dev/api/quote/ITUB4'])
+  })
+
+  it('lista fora do ar depois de o retrato vencer: o último retrato ainda serve (sem gastar a cota) por até 1 h', async () => {
+    let t = OPEN + 10 * 60_000 // retrato vale até 12h15
+    let listUp = true
+    const { call, urls } = setup((url) => (url.includes('/list') && !listUp ? new Response('', { status: 500 }) : market(url)), { now: () => t })
+    await call('?ticker=PETR4')
+    listUp = false
+    t = OPEN + 20 * 60_000 // vencido há 5 min
+    expect(await (await call('?ticker=VALE3')).json()).toMatchObject({ symbol: 'VALE3', price: 60 })
+    expect(urls()).toEqual([LIST_1, LIST_2, LIST_1]) // tentou a lista, falhou, usou o retrato anterior
+    t = OPEN + 15 * 60_000 + 3601_000 // vencido há mais de 1 h: aí sim a consulta individual
+    expect((await call('?ticker=HGLG11')).status).toBe(404)
+    expect(urls().slice(3)).toEqual([LIST_1, 'https://brapi.dev/api/quote/HGLG11'])
   })
 
   it('uma página faltando: nada de retrato pela metade', async () => {
@@ -153,6 +171,88 @@ describe('?ticker=: cotação pelo retrato do mercado (lista da brapi, sem gasta
     const { call, urls } = setup(market, { listQuotes: false })
     await call('?ticker=XPTO3')
     expect(urls()).toEqual(['https://brapi.dev/api/quote/XPTO3'])
+  })
+})
+
+describe('proteção da cota da brapi (1.000 consultas por 30 dias para o app inteiro)', () => {
+  it('código inexistente: o 404 fica no cache por 1 h e o próximo pedido igual não gasta a cota', async () => {
+    let t = OPEN
+    const { call, urls } = setup(market, { now: () => t })
+    expect((await call('?ticker=ZZZZ9')).status).toBe(404)
+    const again = await call('?ticker=ZZZZ9')
+    expect(again.status).toBe(404)
+    expect(await again.json()).toEqual({ error: 'not_found' })
+    expect(again.headers.get('X-Cache')).toBe('HIT')
+    expect(urls().filter((u) => u.endsWith('/ZZZZ9'))).toHaveLength(1)
+    t = OPEN + 3601_000
+    await call('?ticker=ZZZZ9')
+    expect(urls().filter((u) => u.endsWith('/ZZZZ9'))).toHaveLength(2)
+  })
+
+  it('fora do plano: o 403 também fica no cache', async () => {
+    const { call, urls } = setup((url) => (url.includes('range=') ? new Response('', { status: 402 }) : market(url)))
+    expect((await call('?history=PETR4&range=5y')).status).toBe(403)
+    const again = await call('?history=PETR4&range=5y')
+    expect(await again.json()).toEqual({ error: 'plan_limit' })
+    expect(urls()).toHaveLength(1)
+  })
+
+  it('cada pessoa tem um limite diário de consultas que gastam a cota; a cotação pela lista continua livre', async () => {
+    let t = OPEN
+    const asset = (url: string) => (url.includes('modules=') ? ok({ results: [{ symbol: 'X', regularMarketPrice: 10 }] }) : market(url))
+    const { call, urls } = setup(asset, { dailyQuotaPerUser: 2, now: () => t })
+    expect((await call('?asset=PETR4')).status).toBe(200)
+    expect((await call('?asset=VALE3')).status).toBe(200)
+    const blocked = await call('?asset=ITUB4')
+    expect(blocked.status).toBe(429)
+    expect(await blocked.json()).toEqual({ error: 'daily_limit' })
+    expect(blocked.headers.get('Retry-After')).toBe(String(12 * HOUR)) // até a meia-noite de Brasília
+    expect((await call('?ticker=PETR4')).status).toBe(200) // retrato do mercado: não conta
+    expect(urls()).toHaveLength(4) // 2 ativos + 2 páginas da lista; o terceiro ativo nem saiu
+    t = OPEN + (12 * HOUR + 1) * 1000 // 00h00min01s do dia seguinte
+    expect((await call('?asset=ITUB4')).status).toBe(200)
+  })
+
+  it('no limite, os dados extras de FII são pulados sem derrubar a página do ativo', async () => {
+    const asset = (url: string) => (url.includes('modules=') ? ok({ results: [{ symbol: 'HGLG11', regularMarketPrice: 160 }] }) : ok({ fiis: [{ symbol: 'HGLG11' }] }))
+    const { call, urls } = setup(asset, { dailyQuotaPerUser: 1 })
+    expect((await call('?asset=HGLG11')).status).toBe(200)
+    expect(urls()).toHaveLength(1)
+  })
+
+  it('limite diário geral (opcional) soma todos os usuários', async () => {
+    const asset = (url: string) => (url.includes('modules=') ? ok({ results: [{ symbol: 'X', regularMarketPrice: 10 }] }) : market(url))
+    let uid = 'a'
+    const { call } = setup(asset, { dailyQuotaGlobal: 1, verifyToken: async () => uid })
+    expect((await call('?asset=PETR4')).status).toBe(200)
+    uid = 'b'
+    expect((await call('?asset=VALE3')).status).toBe(429)
+  })
+
+  it.each([
+    ['?list=browse&category=constructor'], ['?list=browse&category=__proto__'], ['?list=browse&category=toString'],
+    ['?history=PETR4&range=toString'], ['?history=PETR4&range=constructor'], ['?index=CONSTRUCTOR&range=1y'],
+  ])('nomes do protótipo não passam pelas listas fechadas: %s', async (qs) => {
+    const { call, fetchImpl } = setup()
+    expect((await call(qs)).status).toBe(400)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('armazenamento compartilhado fora do ar: os limites continuam valendo (contados na memória)', async () => {
+    const broken = createMemoryStore(() => OPEN)
+    broken.incr = async () => { throw new Error('redis fora') }
+    broken.get = async () => { throw new Error('redis fora') }
+    broken.set = async () => { throw new Error('redis fora') }
+    const { call } = setup(market, { store: broken, limitPerMinute: 1 })
+    expect((await call('?ticker=PETR4')).status).toBe(200)
+    expect((await call('?ticker=PETR4')).status).toBe(429)
+  })
+
+  it('resposta estragada no cache conta como ausente (busca de novo)', async () => {
+    const store = createMemoryStore(() => OPEN)
+    await store.set('quote:q:PETR4', '{quebrado', 900)
+    const { call } = setup(market, { store })
+    expect(await (await call('?ticker=PETR4')).json()).toMatchObject({ symbol: 'PETR4' })
   })
 })
 

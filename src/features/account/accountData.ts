@@ -14,7 +14,7 @@ export const PERSONAL_COLLECTIONS = [...SHARED_COLLECTIONS, 'investments', 'divi
 const BATCH_SIZE = 400
 
 export interface UserExport {
-  formato: 'findash-dados'
+  formato: 'prumo-dados'
   versao: 1
   exportadoEm: string
   conta: { uid: string; nome: string | null; email: string | null; criadaEm: string | null; provedores: string[] }
@@ -28,7 +28,7 @@ export async function exportUserData(user: Pick<User, 'uid' | 'displayName' | 'e
     return [name, snap.docs.map((d) => ({ id: d.id, ...(toPlainJson(d.data()) as Record<string, unknown>) }))] as const
   }))
   return {
-    formato: 'findash-dados',
+    formato: 'prumo-dados',
     versao: 1,
     exportadoEm: new Date().toISOString(),
     conta: {
@@ -48,7 +48,7 @@ export const usesPassword = (user: Pick<User, 'providerData'>) => user.providerD
 
 /**
  * Confirma a identidade de novo (o Firebase exige login recente para excluir a conta ou mudar a verificação em duas etapas).
- * Com o aplicativo autenticador ativo, o código entra como segunda etapa; sem ele o erro é `findash/totp-required`.
+ * Com o aplicativo autenticador ativo, o código entra como segunda etapa; sem ele o erro é `prumo/totp-required`.
  */
 export async function reauthenticate(user: User, password?: string, totpCode?: string) {
   try {
@@ -61,7 +61,7 @@ export async function reauthenticate(user: User, password?: string, totpCode?: s
   } catch (e) {
     const resolver = totpChallenge(e)
     if (!resolver) throw e
-    if (!totpCode) throw Object.assign(new Error('código ausente'), { code: 'findash/totp-required' })
+    if (!totpCode) throw Object.assign(new Error('código ausente'), { code: 'prumo/totp-required' })
     await resolveTotp(resolver, totpCode)
   }
 }
@@ -96,7 +96,10 @@ export async function deleteAccount(user: User, opts: { password?: string; totpC
   await deleteUserData(user.uid, opts.onProgress)
   await deleteUser(user)
   try {
-    for (const key of Object.keys(localStorage)) if (key.startsWith('findash:') && key.endsWith(`:${user.uid}`)) localStorage.removeItem(key)
+    // "findash:" é o prefixo de quando o app se chamava FinDash (public/theme-init.js migra, mas pode ter falhado)
+    for (const key of Object.keys(localStorage)) {
+      if ((key.startsWith('prumo:') || key.startsWith('findash:')) && key.endsWith(`:${user.uid}`)) localStorage.removeItem(key)
+    }
     await terminate(firestore)
     await clearIndexedDbPersistence(firestore)
   } catch {

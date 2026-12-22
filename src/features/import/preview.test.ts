@@ -85,9 +85,20 @@ describe('buildPreview', () => {
     expect(preview.filter(selectedByDefault).map((r) => r.description)).toEqual(['Café', 'SALARIO EMPRESA XYZ'])
   })
 
-  it('lançamentos já importados não contam como possível duplicado (o id resolve)', () => {
-    const imported = tx({ id: `${IMPORT_PREFIX}outro`, amount: 5, date: '2026-12-01', accountId: 'acc1' })
-    expect(buildPreview(rows, options({ transactions: [imported] })).map((r) => r.status)).toEqual(['new', 'new', 'new', 'new'])
+  it('o mesmo extrato em outro formato (outro id): repetido só na mesma data, uma vez por lançamento', () => {
+    // importado antes como OFX: um café no dia 1º e outro no dia 2 (que não está neste arquivo)
+    const earlier = [
+      tx({ id: `${IMPORT_PREFIX}ofx1`, amount: 5, date: '2026-12-01', accountId: 'acc1' }),
+      tx({ id: `${IMPORT_PREFIX}ofx2`, amount: 45.9, date: '2026-12-02', accountId: 'acc1' }), // um dia antes: não
+    ]
+    expect(buildPreview(rows, options({ transactions: earlier })).map((r) => r.status)).toEqual(['duplicate', 'new', 'new', 'new'])
+  })
+
+  it('o que esta importação reconhece pelo id não vira "parecido" de outra linha', () => {
+    const first = buildPreview(rows, options())
+    const cafe = first.find((r) => r.description === 'Café')!
+    const already = [tx({ id: cafe.id, amount: 5, date: '2026-12-01', accountId: 'acc1' })]
+    expect(buildPreview(rows, options({ transactions: already })).map((r) => r.status)).toEqual(['imported', 'new', 'new', 'new'])
   })
 
   it('pagamento de fatura fica desmarcado', () => {

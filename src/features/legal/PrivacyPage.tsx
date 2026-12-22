@@ -7,7 +7,7 @@ export function PrivacyPage() {
   return (
     <LegalLayout title="Política de privacidade">
       <p>
-        Esta política explica quais dados o FinDash trata, para quê e quais são os seus direitos, conforme a Lei Geral de Proteção de
+        Esta política explica quais dados o Prumo trata, para quê e quais são os seus direitos, conforme a Lei Geral de Proteção de
         Dados (Lei nº 13.709/2018, LGPD). O responsável (controlador) pelos dados é <strong>{LEGAL_INFO.controller}</strong>
         {' '}({LEGAL_INFO.document}). Fale com o encarregado pelo tratamento de dados em <strong>{LEGAL_INFO.contact}</strong>.
       </p>
@@ -85,7 +85,7 @@ export function PrivacyPage() {
       </p>
 
       <h2>8. Crianças e adolescentes</h2>
-      <p>O FinDash é destinado a maiores de 18 anos.</p>
+      <p>O Prumo é destinado a maiores de 18 anos.</p>
 
       <h2>9. Mudanças nesta política</h2>
       <p>Se esta política mudar de forma relevante, você verá a nova versão no app e precisará aceitá-la para continuar usando.</p>

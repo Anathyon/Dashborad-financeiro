@@ -12,7 +12,7 @@ import { createQuoteHandler } from './api/quote.ts'
  */
 function serviceWorker(): Plugin {
   return {
-    name: 'findash-service-worker',
+    name: 'prumo-service-worker',
     apply: 'build',
     generateBundle(_options, bundle) {
       const assets = Object.keys(bundle).filter((f) => f.startsWith('assets/') && !f.endsWith('.map')).sort().map((f) => `/${f}`)

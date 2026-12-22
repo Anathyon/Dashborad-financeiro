@@ -16,7 +16,7 @@ export async function requestReminderPermission(): Promise<ReminderPermission> {
 export function reminderContent(alerts: readonly Alert[]) {
   const n = alerts.length
   return {
-    title: `FinDash: ${n} ${n === 1 ? 'alerta' : 'alertas'}`,
+    title: `Prumo: ${n} ${n === 1 ? 'alerta' : 'alertas'}`,
     body: alerts.slice(0, 3).map((a) => `• ${a.title}`).join('\n') + (n > 3 ? `\n+ ${n - 3} no app` : ''),
   }
 }
@@ -28,7 +28,7 @@ export function reminderContent(alerts: readonly Alert[]) {
 export async function showReminder(alerts: readonly Alert[]): Promise<boolean> {
   if (reminderPermission() !== 'granted' || alerts.length === 0) return false
   const { title, body } = reminderContent(alerts)
-  const options: NotificationOptions = { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'findash-alertas', data: { url: '/' } }
+  const options: NotificationOptions = { body, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'prumo-alertas', data: { url: '/' } }
   try {
     const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
     if (registration) await registration.showNotification(title, options)

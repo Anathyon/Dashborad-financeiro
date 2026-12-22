@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useController, useForm } from 'react-hook-form'
 import { Link } from 'react-router-dom'
 import { Button, Chip, ErrorState, Field, inputClass } from '@/components/ui/primitives'
+import { useBackdropClose } from '@/components/ui/useBackdropClose'
 import type { Transaction, TransactionType } from '@/db'
 import { activeAccounts } from '@/features/accounts/balances'
 import { useAccounts } from '@/features/accounts/useAccounts'
@@ -25,6 +26,7 @@ const blank = (type: TransactionType, category: string): TransactionForm =>
  */
 export function QuickAddDialog() {
   const dialog = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
   /** n muda a cada abertura: o formulário começa do zero */
   const [session, setSession] = useState<{ type: TransactionType; n: number } | null>(null)
 
@@ -52,7 +54,7 @@ export function QuickAddDialog() {
       ref={dialog}
       aria-label="Novo lançamento" // nome fixo: o título só existe com a janela aberta
       onClose={() => setSession(null)}
-      onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }} // clique no fundo escurecido
+      {...backdropClose} // clique no fundo escurecido (não um arrasto que termina nele)
       className="m-auto w-[34rem] max-w-[calc(100vw-1.5rem)] rounded-2xl bg-surface p-0 text-slate-900 shadow-2xl backdrop:bg-slate-950/50 open:motion-safe:animate-fade-up"
     >
       {session && <QuickAddForm key={session.n} initialType={session.type} onClose={() => dialog.current?.close()} />}

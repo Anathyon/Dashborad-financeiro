@@ -21,7 +21,7 @@ const commands = [
       '--only',
       'auth,firestore',
       '--project',
-      'demo-findash',
+      'demo-prumo',
       '--import',
       DATA_DIR,
       '--export-on-exit',

@@ -6,10 +6,10 @@ import { formatBRL, formatPct } from '@/lib/format'
 function Row({ label, value, delta, sub }: { label: string; value: string; delta?: number; sub?: string }) {
   return (
     <li className="flex items-center justify-between py-2 text-sm">
-      <span>{label}{sub && <span className="ml-2 text-xs text-slate-400">{sub}</span>}</span>
+      <span>{label}{sub && <span className="ml-2 text-xs text-slate-500">{sub}</span>}</span>
       <span className="tabular-nums">
         <strong>{value}</strong>
-        {delta !== undefined && <span className={cn('ml-2 text-xs', delta >= 0 ? 'text-emerald-600' : 'text-red-600')}>{delta >= 0 ? '+' : ''}{formatPct(delta)}</span>}
+        {delta !== undefined && <span className={cn('ml-2 text-xs', delta >= 0 ? 'text-emerald-700' : 'text-red-600')}>{delta >= 0 ? '+' : ''}{formatPct(delta)}</span>}
       </span>
     </li>
   )

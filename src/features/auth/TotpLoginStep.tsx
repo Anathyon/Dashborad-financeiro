@@ -43,7 +43,7 @@ export function TotpLoginStep({ resolver, onBack, onDone }: {
         <ShieldCheck size={28} className="text-brand-700" aria-hidden />
         <h1 id="duas-etapas-titulo" className="text-xl font-bold text-slate-900">Verificação em duas etapas</h1>
       </div>
-      <p className="text-sm text-slate-600">Abra o aplicativo autenticador no celular e digite o código do FinDash.</p>
+      <p className="text-sm text-slate-600">Abra o aplicativo autenticador no celular e digite o código do Prumo.</p>
       <TotpCodeField value={code} onChange={setCode} disabled={busy} focusOnMount />
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button disabled={busy} className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60">

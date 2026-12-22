@@ -7,7 +7,7 @@ import type { ImportRow } from './types'
 
 /**
  * new: lançamento novo · imported: já foi importado antes (mesmo id) · duplicate: parece um lançamento que já
- * existe (feito à mão ou por uma recorrência) · card-payment: pagamento de fatura, que é transferência, não gasto.
+ * existe (feito à mão, por uma recorrência ou por outra importação) · card-payment: pagamento de fatura, que é transferência, não gasto.
  */
 export type RowStatus = 'new' | 'imported' | 'duplicate' | 'card-payment'
 
@@ -34,6 +34,11 @@ export const importDocId = (accountId: string | undefined, importKey: string) =>
 
 /** O banco pode lançar um ou dois dias depois da data em que a compra foi anotada à mão. */
 export const DUPLICATE_WINDOW_DAYS = 2
+/**
+ * Lançamento de outra importação (id diferente: outro formato do extrato, como OFX e depois CSV, ou o banco mudou o
+ * texto) só conta como repetido na mesma data: extratos trazem muitos valores iguais em dias seguidos (o café de todo dia).
+ */
+export const IMPORTED_DUPLICATE_WINDOW_DAYS = 0
 
 export interface PreviewOptions {
   accountId?: string
@@ -50,10 +55,10 @@ export interface PreviewOptions {
 export function buildPreview(rows: readonly ImportRow[], opts: PreviewOptions): PreviewRow[] {
   const existing = new Set(opts.transactions.map((t) => t.id))
 
-  // lançamentos feitos fora da importação, da mesma conta (ou sem conta), agrupados por tipo e valor
+  // lançamentos da mesma conta (ou sem conta), agrupados por tipo e valor
   const candidates = new Map<string, Transaction[]>()
   for (const t of opts.transactions) {
-    if (t.id.startsWith(IMPORT_PREFIX) || (t.accountId !== undefined && t.accountId !== opts.accountId)) continue
+    if (t.accountId !== undefined && t.accountId !== opts.accountId) continue
     const k = `${t.type}|${toCents(t.amount)}`
     const list = candidates.get(k)
     if (list) list.push(t)
@@ -63,15 +68,19 @@ export function buildPreview(rows: readonly ImportRow[], opts: PreviewOptions): 
 
   const occurrences = new Map<string, number>()
   const ordered = rows.map((row, index) => ({ row, index })).sort((a, b) => a.row.date.localeCompare(b.row.date) || a.index - b.index)
-  return ordered.map(({ row }) => {
+  const withIds = ordered.map(({ row }) => {
     // a chave usa o valor como está no arquivo (antes de inverter): trocar a opção de sinal não muda os ids
     const cents = toCents(row.amount)
     const base = row.fitId ? `fit|${row.fitId}|${row.date}|${cents}` : `${row.date}|${cents}|${comparable(row.description)}`
     // linhas idênticas no mesmo arquivo (dois cafés iguais no mesmo dia) são lançamentos diferentes
     const n = occurrences.get(base) ?? 0
     occurrences.set(base, n + 1)
-    const id = importDocId(opts.accountId, `${base}|${n}`)
+    return { row, id: importDocId(opts.accountId, `${base}|${n}`) }
+  })
+  // o que esta importação já reconhece pelo id não serve de "parecido" para outra linha
+  for (const { id } of withIds) if (existing.has(id)) used.add(id)
 
+  return withIds.map(({ row, id }) => {
     const signed = opts.invert ? -row.amount : row.amount
     const type: TransactionType = signed < 0 ? 'expense' : 'income'
     const amount = roundMoney(Math.abs(signed))
@@ -85,7 +94,8 @@ export function buildPreview(rows: readonly ImportRow[], opts: PreviewOptions): 
       let best: Transaction | undefined
       for (const t of candidates.get(`${type}|${toCents(amount)}`) ?? []) {
         const gap = Math.abs(daysBetween(t.date, row.date))
-        if (used.has(t.id) || gap > DUPLICATE_WINDOW_DAYS) continue
+        const window = t.id.startsWith(IMPORT_PREFIX) ? IMPORTED_DUPLICATE_WINDOW_DAYS : DUPLICATE_WINDOW_DAYS
+        if (used.has(t.id) || gap > window) continue
         if (!best || gap < Math.abs(daysBetween(best.date, row.date))) best = t
       }
       if (best) {

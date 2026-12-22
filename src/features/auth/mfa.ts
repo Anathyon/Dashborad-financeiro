@@ -17,7 +17,7 @@ export const TOTP_ENABLED = import.meta.env.VITE_ENABLE_TOTP === 'true'
 const TOTP = 'totp'
 /** nome do fator que aparece no console do Firebase */
 const FACTOR_NAME = 'Aplicativo autenticador'
-const ISSUER = 'FinDash'
+const ISSUER = 'Prumo'
 
 const coded = (code: string) => Object.assign(new Error(code), { code })
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? ''
@@ -45,19 +45,19 @@ export function useTotpEnrolledSince(user: User | null): string | null {
 
 /**
  * Login ou confirmação de identidade que parou na segunda etapa: devolve o resolvedor para pedir o código.
- * null quando o erro é outro. Conta com um segundo fator que não é TOTP (ex.: SMS) gera `findash/mfa-unsupported`.
+ * null quando o erro é outro. Conta com um segundo fator que não é TOTP (ex.: SMS) gera `prumo/mfa-unsupported`.
  */
 export function totpChallenge(error: unknown): MultiFactorResolver | null {
   if (codeOf(error) !== 'auth/multi-factor-auth-required') return null
   const resolver = getMultiFactorResolver(auth, error as MultiFactorError)
-  if (!resolver.hints.some((h) => h.factorId === TOTP)) throw coded('findash/mfa-unsupported')
+  if (!resolver.hints.some((h) => h.factorId === TOTP)) throw coded('prumo/mfa-unsupported')
   return resolver
 }
 
 /** Conclui a segunda etapa com o código do aplicativo. */
 export async function resolveTotp(resolver: MultiFactorResolver, code: string) {
   const hint = resolver.hints.find((h) => h.factorId === TOTP)
-  if (!hint) throw coded('findash/mfa-unsupported')
+  if (!hint) throw coded('prumo/mfa-unsupported')
   await resolver.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(hint.uid, code))
 }
 
@@ -114,8 +114,8 @@ export const MFA_ERRORS: Record<string, string> = {
   'auth/second-factor-already-in-use': 'Este aplicativo já está cadastrado nesta conta.',
   'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos.',
   'auth/network-request-failed': 'Sem conexão. Verifique sua internet e tente novamente.',
-  'findash/mfa-unsupported': 'Sua conta usa um tipo de verificação em duas etapas que este app não aceita.',
-  'findash/totp-required': 'Informe o código do aplicativo autenticador.',
+  'prumo/mfa-unsupported': 'Sua conta usa um tipo de verificação em duas etapas que este app não aceita.',
+  'prumo/totp-required': 'Informe o código do aplicativo autenticador.',
 }
 
 export const mfaMessage = (e: unknown, fallback = 'Não foi possível concluir. Tente novamente.') => MFA_ERRORS[codeOf(e)] ?? fallback

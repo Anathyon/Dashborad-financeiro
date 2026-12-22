@@ -7,14 +7,14 @@ export function TermsPage() {
   return (
     <LegalLayout title="Termos de uso">
       <p>
-        Estes termos regem o uso do FinDash, oferecido por <strong>{LEGAL_INFO.controller}</strong> ({LEGAL_INFO.document}). Ao criar
+        Estes termos regem o uso do Prumo, oferecido por <strong>{LEGAL_INFO.controller}</strong> ({LEGAL_INFO.document}). Ao criar
         uma conta ou continuar usando o app, você declara que leu e aceita estes termos e a{' '}
         <Link to="/privacidade">Política de privacidade</Link>.
       </p>
 
       <h2>1. O serviço</h2>
       <p>
-        O FinDash é uma ferramenta para organizar finanças pessoais: registrar receitas e despesas, contas e cartões, orçamentos, metas e
+        O Prumo é uma ferramenta para organizar finanças pessoais: registrar receitas e despesas, contas e cartões, orçamentos, metas e
         investimentos, consultar cotações e indicadores e fazer simulações. O serviço pode mudar, ganhar ou perder funções ao longo do tempo.
       </p>
 
@@ -35,7 +35,7 @@ export function TermsPage() {
 
       <h2>4. Uso permitido</h2>
       <p>
-        Não use o FinDash para atividades ilegais, para tentar acessar dados de outras pessoas, sobrecarregar o serviço, automatizar
+        Não use o Prumo para atividades ilegais, para tentar acessar dados de outras pessoas, sobrecarregar o serviço, automatizar
         consultas em massa ou contornar limites técnicos e de segurança. Podemos suspender contas que façam isso.
       </p>
 
@@ -47,7 +47,7 @@ export function TermsPage() {
 
       <h2>6. Disponibilidade</h2>
       <p>
-        Fazemos o possível para manter o FinDash funcionando, mas ele pode ficar fora do ar por manutenção, falhas de provedores ou
+        Fazemos o possível para manter o Prumo funcionando, mas ele pode ficar fora do ar por manutenção, falhas de provedores ou
         motivos fora do nosso controle. Recomendamos baixar cópias dos seus dados periodicamente.
       </p>
 

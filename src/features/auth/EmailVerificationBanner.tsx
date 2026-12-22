@@ -2,13 +2,17 @@ import { MailWarning } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from './AuthProvider'
 
-const HIDDEN_KEY = 'findash:verify-email-hidden'
+const HIDDEN_KEY = 'prumo:verify-email-hidden'
 const RESEND_WAIT = 60 // segundos entre reenvios (o Firebase também limita)
+
+// navegador com dados do site bloqueados: o sessionStorage lança erro, e o aviso só não fica escondido entre recargas
+const readHidden = () => { try { return sessionStorage.getItem(HIDDEN_KEY) === '1' } catch { return false } }
+const saveHidden = () => { try { sessionStorage.setItem(HIDDEN_KEY, '1') } catch { /* vale só até recarregar */ } }
 
 /** Aviso discreto para confirmar o e-mail. Não bloqueia o uso; "Agora não" esconde até fechar a aba. */
 export function EmailVerificationBanner() {
   const { user, needsEmailVerification, resendVerification, refreshVerification } = useAuth()
-  const [hidden, setHidden] = useState(() => sessionStorage.getItem(HIDDEN_KEY) === '1')
+  const [hidden, setHidden] = useState(readHidden)
   const [message, setMessage] = useState<string | null>(null)
   const [wait, setWait] = useState(0)
 
@@ -32,7 +36,7 @@ export function EmailVerificationBanner() {
       .catch(() => setMessage('Não foi possível verificar agora. Confira sua conexão.'))
   }
   const later = () => {
-    sessionStorage.setItem(HIDDEN_KEY, '1')
+    saveHidden()
     setHidden(true)
   }
 

@@ -17,6 +17,18 @@ describe('accountBalances', () => {
     expect(balances.get('cc')).toBe(1079.5)
     expect(balances.get('poup')).toBe(300)
   })
+  it('vale o saldo de hoje: parcelas e transferências futuras não saíram da conta; no cartão, ocupam o limite', () => {
+    const accounts = [account({ id: 'cc', initialBalance: 1000 }), account({ id: 'nu', kind: 'credit-card', closingDay: 10, dueDay: 17 })]
+    const boleto = (['2026-12-22', '2027-01-22', '2027-02-22'] as const).map((date, i) => tx({ accountId: 'cc', amount: 100, date, installment: { group: 'b', index: i + 1, total: 3 } }))
+    const balances = accountBalances(
+      accounts,
+      [...boleto, tx({ accountId: 'nu', amount: 50, date: '2027-02-05' })],
+      [transfer({ fromAccountId: 'cc', toAccountId: 'nu', amount: 30, date: '2027-01-17' })],
+      '2026-12-22',
+    )
+    expect(balances.get('cc')).toBe(900) // só a parcela de hoje
+    expect(balances.get('nu')).toBe(-50) // a compra futura no cartão já conta; o pagamento agendado, não
+  })
   it('soma em centavos exatos', () => {
     const balances = accountBalances([account({ id: 'a' })], [tx({ accountId: 'a', type: 'income', amount: 0.1 }), tx({ accountId: 'a', type: 'income', amount: 0.2 })], [])
     expect(balances.get('a')).toBe(0.3)
@@ -95,6 +107,26 @@ describe('faturas de cartão', () => {
     expect(invoices.map((i) => [i.key, i.status])).toEqual([['2026-12', 'paid'], ['2027-01', 'open']])
     expect(invoices[1]!.total).toBe(0)
     expect(amountDue({ invoices, previousDebt: 0 })).toBe(0)
+  })
+  it('parcelas caem em faturas seguidas, mesmo quando o fim do mês antecipa a data (compra dia 31, fecha dia 30)', () => {
+    const card30 = account({ id: 'nu', kind: 'credit-card', closingDay: 30, dueDay: 7 })
+    const group = 'g1'
+    const parcels = [['2026-01-31', 1], ['2026-02-28', 2], ['2026-03-31', 3], ['2026-04-30', 4]] as const
+    const txs = parcels.map(([date, index]) => tx({ accountId: 'nu', amount: 75, date, installment: { group, index, total: 4 } }))
+    const { invoices } = buildInvoices(card30, txs, [], '2026-01-31')
+    expect(invoices.map((i) => [i.key, i.total])).toEqual([['2026-02', 75], ['2026-03', 75], ['2026-04', 75], ['2026-05', 75]])
+    // sem a 1ª parcela (apagada), as outras continuam nas faturas certas
+    expect(buildInvoices(card30, txs.slice(1), [], '2026-01-31').invoices.map((i) => [i.key, i.total]))
+      .toEqual([['2026-02', 0], ['2026-03', 75], ['2026-04', 75], ['2026-05', 75]])
+  })
+  it('estorno maior que as compras da fatura vira crédito para as próximas', () => {
+    const txs = [
+      tx({ accountId: 'nu', type: 'income', amount: 100, date: '2026-11-20' }), // fatura 2026-12: −100
+      tx({ accountId: 'nu', amount: 300, date: '2026-12-12' }), // fatura 2027-01
+    ]
+    const result = buildInvoices(card, txs, [], '2027-01-12')
+    expect(result.invoices.map((i) => [i.key, i.total, i.remaining])).toEqual([['2026-12', 0, 0], ['2027-01', 300, 200], ['2027-02', 0, 0]])
+    expect(amountDue(result)).toBe(200)
   })
   it('conta que não é cartão (ou cartão sem dias) não tem faturas', () => {
     expect(buildInvoices(account({ id: 'cc' }), [], []).invoices).toEqual([])

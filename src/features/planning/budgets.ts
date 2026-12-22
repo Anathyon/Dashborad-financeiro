@@ -6,7 +6,8 @@ export type BudgetLevel = 'ok' | 'warning' | 'over'
 /** A partir de quanto do limite o aviso de atenção aparece. */
 export const WARNING_RATIO = 0.8
 
-export const budgetLevel = (ratio: number): BudgetLevel => (ratio >= 1 ? 'over' : ratio >= WARNING_RATIO ? 'warning' : 'ok')
+/** Estourado é passar do limite: gastar exatamente o limite ainda é atenção ("restam R$ 0,00"). */
+export const budgetLevel = (ratio: number): BudgetLevel => (ratio > 1 ? 'over' : ratio >= WARNING_RATIO ? 'warning' : 'ok')
 
 export interface BudgetRow {
   budget: Budget

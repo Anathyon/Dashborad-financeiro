@@ -96,11 +96,11 @@ test('relatório: período, comparações, tags, mês a mês, CSV e versão para
 
   // na impressão: sem menu nem botões, com cabeçalho do relatório
   await page.emulateMedia({ media: 'print' })
-  await expect(page.getByText('FinDash · Relatório financeiro')).toBeVisible()
+  await expect(page.getByText('Prumo · Relatório financeiro')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Principal' })).toBeHidden()
   await expect(page.getByRole('button', { name: 'Salvar em PDF' })).toBeHidden()
   await page.emulateMedia({ media: 'screen' })
-  await expect(page.getByText('FinDash · Relatório financeiro')).toBeHidden()
+  await expect(page.getByText('Prumo · Relatório financeiro')).toBeHidden()
 
   await page.getByRole('button', { name: 'Fontes dos ativos' }).click()
   await expect(page.getByText('Cadastre investimentos para ver os links de acompanhamento dos seus ativos.')).toBeVisible()

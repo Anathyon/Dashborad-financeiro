@@ -88,7 +88,7 @@ export function CategoriesCard() {
 
 function CategoryRow({ category: c, repo }: { category: Category; repo: ReturnType<typeof useCategories>['repo'] }) {
   return (
-    <li className={cn('flex items-center justify-between gap-2 py-1.5', c.archived && 'opacity-60')}>
+    <li className={cn('flex items-center justify-between gap-2 py-1.5', c.archived && 'bg-slate-50')}>
       <span className="min-w-0 break-words text-sm">
         {c.name}
         {c.archived && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">arquivada</span>}

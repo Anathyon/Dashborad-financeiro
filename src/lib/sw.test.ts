@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 /** Executa pwa/sw.js num ambiente de service worker simulado (caches em memória e fetch controlado). */
-const ORIGIN = 'https://findash.exemplo'
+const ORIGIN = 'https://prumo.exemplo'
 const source = readFileSync(resolve(__dirname, '../../pwa/sw.js'), 'utf8')
 
 const key = (r: string | { url: string }) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).href
@@ -41,11 +41,11 @@ function setup() {
     handlers[type]!({ waitUntil: (p: Promise<unknown>) => { done = p } })
     await done
   }
-  const request = (path: string, init: { method?: string; mode?: string } = {}) => {
+  const request = (path: string, init: { method?: string; mode?: string; destination?: string } = {}) => {
     let result: Promise<Response> | undefined
     const background: Promise<unknown>[] = []
     handlers.fetch!({
-      request: { url: new URL(path, ORIGIN).href, method: init.method ?? 'GET', mode: init.mode ?? 'cors' },
+      request: { url: new URL(path, ORIGIN).href, method: init.method ?? 'GET', mode: init.mode ?? 'cors', destination: init.destination ?? '' },
       respondWith: (p: Promise<Response>) => { result = p },
       waitUntil: (p: Promise<unknown>) => { background.push(p) },
     })
@@ -70,13 +70,14 @@ function setup() {
 describe('service worker (pwa/sw.js)', () => {
   it('instala guardando o app e, ao ativar, apaga só as versões antigas dele', async () => {
     const sw = setup()
-    sw.stores.set('findash-antiga', new Map()) // versão anterior do app
+    sw.stores.set('prumo-antiga', new Map()) // versão anterior do app
+    sw.stores.set('findash-antiga', new Map()) // de quando o app se chamava FinDash
     sw.stores.set('outra-biblioteca', new Map()) // cache que não é nosso
     await sw.lifecycle('install')
     expect(sw.cached('/')).toBeDefined()
     expect(sw.cached('/manifest.webmanifest')).toBeDefined()
     await sw.lifecycle('activate')
-    expect([...sw.stores.keys()].sort()).toEqual(['findash-__VERSION__', 'outra-biblioteca'])
+    expect([...sw.stores.keys()].sort()).toEqual(['outra-biblioteca', 'prumo-__VERSION__'])
     expect(sw.claim).toHaveBeenCalled()
   })
 
@@ -98,6 +99,15 @@ describe('service worker (pwa/sw.js)', () => {
     sw.fetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     const offline = await sw.request('/transacoes', { mode: 'navigate' }).result!
     expect(await offline.text()).toBe('<html>nova</html>')
+  })
+
+  it('páginas do Firebase (/__/) e iframes nunca passam pelo service worker nem substituem a cópia do app', async () => {
+    const sw = setup()
+    expect(sw.request('/__/auth/handler?apiKey=x', { mode: 'navigate', destination: 'document' }).result).toBeUndefined()
+    expect(sw.request('/__/auth/iframe', { mode: 'navigate', destination: 'iframe' }).result).toBeUndefined()
+    expect(sw.request('/__/firebase/init.json').result).toBeUndefined()
+    expect(sw.request('/qualquer', { mode: 'navigate', destination: 'iframe' }).result).toBeUndefined()
+    expect(sw.fetch).not.toHaveBeenCalled()
   })
 
   it('página: erro do servidor não substitui a cópia boa; sem cópia e sem rede, o erro segue', async () => {

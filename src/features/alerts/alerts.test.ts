@@ -127,9 +127,9 @@ describe('sortAlerts e lembrete', () => {
   })
 
   it('o lembrete resume até três alertas', () => {
-    expect(reminderContent([a({ title: 'Um' })])).toEqual({ title: 'FinDash: 1 alerta', body: '• Um' })
+    expect(reminderContent([a({ title: 'Um' })])).toEqual({ title: 'Prumo: 1 alerta', body: '• Um' })
     const many = reminderContent(['A', 'B', 'C', 'D', 'E'].map((title) => a({ title })))
-    expect(many).toEqual({ title: 'FinDash: 5 alertas', body: '• A\n• B\n• C\n+ 2 no app' })
+    expect(many).toEqual({ title: 'Prumo: 5 alertas', body: '• A\n• B\n• C\n+ 2 no app' })
   })
 })
 

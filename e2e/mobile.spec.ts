@@ -23,7 +23,7 @@ test('o menu abre em gaveta, navega, fecha (link, Esc e botão) e permite sair',
   await drawer.getByRole('link', { name: 'Transações' }).click()
   await expect(page.getByRole('heading', { name: 'Transações', level: 1 })).toBeVisible()
   await expect(drawer).toBeHidden() // fecha ao navegar
-  await expect(page).toHaveTitle('Transações · FinDash')
+  await expect(page).toHaveTitle('Transações · Prumo')
 
   await page.getByRole('button', { name: 'Abrir menu' }).click()
   await page.keyboard.press('Escape')

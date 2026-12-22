@@ -2,7 +2,7 @@
  * Preferências da central de alertas, por usuário e por aparelho (localStorage): o que foi dispensado,
  * se os lembretes do navegador estão ligados e o dia do último lembrete (no máximo um por dia).
  */
-const key = (uid: string, name: string) => `findash:alerts:${name}:${uid}`
+const key = (uid: string, name: string) => `prumo:alerts:${name}:${uid}`
 
 function read(k: string): string | null {
   try { return localStorage.getItem(k) } catch { return null }

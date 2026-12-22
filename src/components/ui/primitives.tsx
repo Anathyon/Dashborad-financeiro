@@ -5,8 +5,9 @@ import { formatPct } from '@/lib/format'
 import { friendlyError } from '@/lib/http'
 import { useDocumentTitle } from '@/lib/useDocumentTitle'
 
+/** Campo de formulário. Foco: contorno sólido de 2px (contraste de 3:1 ou mais), vermelho no campo com erro. */
 export const inputClass =
-  'w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus:ring-red-500/20'
+  'w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-600 aria-[invalid=true]:border-red-500 aria-[invalid=true]:focus-visible:outline-red-600'
 
 export function Card({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -57,7 +58,7 @@ export function StatCard({ label, value, tone = 'neutral', hint, delta, loading 
       ) : (
         // Valores de sete dígitos ou mais ("R$ 1.234.567,80") encolhem a fonte; o anywhere é a rede de segurança
         // para números ainda maiores quebrarem em duas linhas em vez de sair do cartão.
-        <p className={cn('mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]', value.length > 13 ? 'text-base sm:text-xl' : 'text-xl sm:text-2xl', tone === 'good' && 'text-emerald-600', tone === 'bad' && 'text-red-600')}>{value}</p>
+        <p className={cn('mt-1 font-semibold tabular-nums [overflow-wrap:anywhere]', value.length > 13 ? 'text-base sm:text-xl' : 'text-xl sm:text-2xl', tone === 'good' && 'text-emerald-700', tone === 'bad' && 'text-red-600')}>{value}</p>
       )}
       {hint && !loading && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
       {delta && !loading && <DeltaLine {...delta} />}

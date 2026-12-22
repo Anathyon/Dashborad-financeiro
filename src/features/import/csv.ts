@@ -163,7 +163,18 @@ export function parseCsv(text: string): ParseResult {
   }
 
   const data = rows.slice(start)
-  const cols = columns
+  let cols = columns
+  // A coluna "Tipo" só decide o sinal se o app entende os valores dela: "Compra à vista" ou "Parcela 1/3" não dizem
+  // se é receita ou despesa. Entendendo menos de 80% das linhas, a coluna é ignorada e o sinal vem do valor.
+  const typeCol = cols.type
+  if (typeCol !== undefined) {
+    const values = data.map((r) => (r[typeCol] ?? '').trim()).filter(Boolean)
+    const known = values.filter((v) => typeOf(v) !== undefined).length
+    if (known === 0 || known < values.length * 0.8) {
+      cols = { ...cols, type: undefined }
+      signKnown = cols.amount === undefined && cols.credit !== undefined && cols.debit !== undefined
+    }
+  }
   const decimalOf = (c: number | undefined): DecimalMark => (c === undefined ? ',' : detectDecimal(data.map((r) => r[c] ?? '')))
   const decimals = { amount: decimalOf(cols.amount), credit: decimalOf(cols.credit), debit: decimalOf(cols.debit) }
   const out: ImportRow[] = []

@@ -10,7 +10,7 @@ export interface Consent { id: string; createdAt?: Date }
  * após o cadastro (antes de o Firestore abrir o cache local); nesse caso o ConsentGate grava de novo.
  */
 const acceptedNow = new Set<string>()
-const sessionKey = (uid: string) => `findash:aceite:${uid}`
+const sessionKey = (uid: string) => `prumo:aceite:${uid}`
 
 export function acceptedThisSession(uid: string): boolean {
   if (acceptedNow.has(uid)) return true

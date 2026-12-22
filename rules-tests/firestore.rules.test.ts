@@ -798,6 +798,11 @@ describe('casa compartilhada', () => {
     await assertSucceeds(getDocs(collection(bob(), `households/${HID}/members`)))
     // o mesmo convite não serve para mais ninguém
     await assertFails(join(carol(), 'carol'))
+    // membro que não é dono não vê nem revoga os convites pendentes da casa
+    await invite('convite-pendente-00002')
+    await assertFails(getDocs(collection(bob(), `households/${HID}/invites`)))
+    await assertFails(deleteDoc(doc(bob(), inviteDoc(HID, 'convite-pendente-00002'))))
+    await assertSucceeds(deleteDoc(doc(alice(), inviteDoc(HID, 'convite-pendente-00002'))))
     // convite vencido
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), inviteDoc(HID, 'convite-vencido-00001')), {

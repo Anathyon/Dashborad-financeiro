@@ -171,7 +171,7 @@ export function LoginPage() {
         </button>
 
         <p className="text-center text-sm text-slate-600">
-          {login ? 'Ainda não tem conta?' : 'Já usa o FinDash?'}{' '}
+          {login ? 'Ainda não tem conta?' : 'Já usa o Prumo?'}{' '}
           <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={switchMode}>
             {login ? 'Criar conta' : 'Já tenho conta'}
           </button>

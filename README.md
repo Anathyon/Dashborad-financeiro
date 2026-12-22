@@ -1,4 +1,6 @@
-# FinDash — dashboard financeiro pessoal
+# Prumo — dashboard financeiro pessoal
+
+> O nome vem de *estar no prumo*: em equilíbrio, nos eixos. É o que o app quer para as suas finanças.
 
 Receitas e despesas, contas e cartões, orçamentos e metas, carteira de investimentos com IR, cotações e dados públicos
 dos ativos da B3, notícias e calculadoras financeiras em um só lugar. Interface em português do Brasil, para celular e
@@ -58,6 +60,8 @@ Todas estão comentadas em [`.env.example`](.env.example). Resumo:
 | `VITE_LEGAL_CONTROLLER`, `VITE_LEGAL_DOCUMENT`, `VITE_LEGAL_CONTACT_EMAIL` | Responsável pelos dados nos Termos e na Política de privacidade. | Sim |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` (ou `UPSTASH_REDIS_REST_*`) | Redis da Upstash: limite de requisições e cache das cotações compartilhados entre instâncias. | Não |
 | `QUOTE_GLOBAL_LIMIT_PER_MINUTE` | Consultas à brapi por minuto, somando todos (padrão 300). | Não |
+| `QUOTE_DAILY_PER_USER` | Consultas que gastam a cota (tudo menos a lista) por usuário por dia (padrão 40; `0` desliga). | Não |
+| `QUOTE_DAILY_LIMIT` | O mesmo limite diário, somando todos os usuários (padrão: sem limite). Ex.: `33` reparte a cota mensal pelos dias. | Não |
 | `VITE_APPCHECK_SITE_KEY` (+ `VITE_APPCHECK_PROVIDER`) | Liga o Firebase App Check (reCAPTCHA Enterprise ou v3). | Sim |
 | `QUOTE_REQUIRE_APPCHECK` + `FIREBASE_PROJECT_NUMBER` | Exige o App Check também no proxy de cotações. | Não |
 | `QUOTE_ALLOWED_ORIGINS` | Outros endereços do app que podem chamar o proxy pelo navegador (CORS), separados por vírgula. Os do Firebase Hosting do projeto (`*.web.app` e `*.firebaseapp.com`) já entram sozinhos. | Não |
@@ -82,6 +86,12 @@ essa cota. Para render o máximo, o proxy:
   que acompanha o preço até a próxima abertura. Feriados não entram: nesses dias o cache só dura menos do que poderia;
 - monta a página de um ativo com só duas consultas (fundamentos + histórico mensal numa, o diário de 1 ano na outra);
   FIIs gastam até duas a mais (indicadores e imóveis);
+- guarda também as respostas definitivas de erro: código inexistente (1 h) e dado fora do plano (6 h). Um ativo que a
+  brapi não tem não gasta a cota a cada atualização;
+- se a lista falhar, usa o último retrato por até 1 h e só tenta a lista de novo depois de 1 min (sem cair em consultas
+  individuais para cada cotação);
+- limita a **40 consultas que gastam a cota por usuário por dia** (`QUOTE_DAILY_PER_USER`): uma conta sozinha não
+  esgota a cota de todos. Quem chega ao limite vê o aviso na tela e continua com o que já foi carregado;
 - faz uma fila (uma consulta à brapi de cada vez) e tenta de novo depois de um 429, com espera de 0,5 s e 1,5 s;
 - avisa no log da função quando restam 100 consultas ou menos.
 
@@ -96,14 +106,17 @@ configuração que mais economiza cota: Vercel → *Marketplace* → *Upstash fo
 
 1. **Authentication** → provedores **E-mail/senha** e, se quiser, **Google**. Em *Settings*: ative a **proteção contra
    enumeração de e-mails** e inclua o domínio da Vercel em *Authorized domains*.
-2. **Firestore** → crie o banco e publique as regras com `npm run deploy` (veja *Publicação*).
-3. **Restrinja a API key** (Google Cloud → APIs e serviços → Credenciais) aos domínios do app.
-4. *(opcional)* **App Check**: crie uma chave do reCAPTCHA Enterprise para o domínio do app, registre o app web em
+2. **Nome do app**: em *Configurações do projeto* → *Geral*, ponha **Prumo** no *nome exibido ao público* (é o nome
+   dos e-mails de confirmação e de redefinição de senha). Se usar o login com Google, faça o mesmo na *tela de
+   consentimento OAuth* do Google Cloud.
+3. **Firestore** → crie o banco e publique as regras com `npm run deploy` (veja *Publicação*).
+4. **Restrinja a API key** (Google Cloud → APIs e serviços → Credenciais) aos domínios do app.
+5. *(opcional)* **App Check**: crie uma chave do reCAPTCHA Enterprise para o domínio do app, registre o app web em
    Firebase → App Check, preencha `VITE_APPCHECK_SITE_KEY` e publique. Acompanhe as métricas por alguns dias e só então
    ative o **Enforce** para Firestore e Authentication — e, no proxy, `QUOTE_REQUIRE_APPCHECK=true` com
    `FIREBASE_PROJECT_NUMBER`. Em desenvolvimento, use `VITE_APPCHECK_DEBUG_TOKEN` (cadastre o token em App Check →
    Gerenciar tokens de depuração).
-5. *(opcional)* **Verificação em duas etapas (TOTP)**: faça o upgrade para *Firebase Authentication with Identity
+6. *(opcional)* **Verificação em duas etapas (TOTP)**: faça o upgrade para *Firebase Authentication with Identity
    Platform* e habilite o TOTP no projeto (uma vez, com uma conta de administrador do projeto):
 
    ```bash

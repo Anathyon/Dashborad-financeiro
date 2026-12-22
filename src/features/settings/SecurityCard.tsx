@@ -15,7 +15,7 @@ const PASSWORD_ERRORS: Record<string, string> = {
   'auth/invalid-credential': 'Senha incorreta.',
   'auth/invalid-login-credentials': 'Senha incorreta.',
   'auth/popup-closed-by-user': 'Confirmação com o Google cancelada.',
-  'auth/user-mismatch': 'Entre com a mesma conta Google desta conta do FinDash.',
+  'auth/user-mismatch': 'Entre com a mesma conta Google desta conta do Prumo.',
 }
 const errorMessage = (e: unknown) => PASSWORD_ERRORS[(e as { code?: string }).code ?? ''] ?? mfaMessage(e)
 
@@ -114,7 +114,7 @@ function TotpDialog({ ref, mode, onFinished }: { ref: RefObject<HTMLDialogElemen
     setBusy(true)
     setError(null)
     return finishTotpSetup(user, s, code)
-      .then(() => finish('Verificação em duas etapas ativada. Nos próximos logins, o FinDash vai pedir o código do aplicativo.'))
+      .then(() => finish('Verificação em duas etapas ativada. Nos próximos logins, o Prumo vai pedir o código do aplicativo.'))
       .catch(fail)
   }
   const disable = () => {
@@ -182,12 +182,12 @@ function TotpDialog({ ref, mode, onFinished }: { ref: RefObject<HTMLDialogElemen
               <li>Digite o código de 6 dígitos que o aplicativo mostrar.</li>
             </ol>
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3">
-              <code aria-label="Chave secreta" className="break-all font-mono text-sm text-slate-900">{formatSecretKey(setup.key)}</code>
+              <code role="group" aria-label="Chave secreta" className="break-all font-mono text-sm text-slate-900">{formatSecretKey(setup.key)}</code>
               <button type="button" onClick={() => copyKey(setup.key)} className="ml-auto inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-brand-700 hover:bg-slate-100">
                 <Copy size={14} aria-hidden /> {copied ? 'Chave copiada' : 'Copiar chave'}
               </button>
             </div>
-            <p className="text-xs text-slate-500">Guarde a chave em lugar seguro: com ela você cadastra o FinDash de novo se trocar de celular.</p>
+            <p className="text-xs text-slate-500">Guarde a chave em lugar seguro: com ela você cadastra o Prumo de novo se trocar de celular.</p>
             <TotpCodeField value={code} onChange={setCode} disabled={busy} focusOnMount />
           </>
         )}

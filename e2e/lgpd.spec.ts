@@ -36,7 +36,7 @@ test.beforeEach(async ({ page }) => {
 test('termos e privacidade são públicos e o cadastro exige o aceite', async ({ page }) => {
   await page.goto('/termos')
   await expect(page.getByRole('heading', { level: 1, name: 'Termos de uso' })).toBeVisible()
-  await expect(page).toHaveTitle('Termos de uso · FinDash')
+  await expect(page).toHaveTitle('Termos de uso · Prumo')
   await page.getByRole('navigation', { name: 'Documentos' }).getByRole('link', { name: 'Privacidade' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Política de privacidade' })).toBeVisible()
   await expect(page.getByText('art. 18 da LGPD')).toBeVisible()
@@ -140,9 +140,9 @@ test('baixar meus dados e excluir a conta apagam tudo de verdade', async ({ page
   const downloading = page.waitForEvent('download')
   await data.getByRole('button', { name: 'Baixar meus dados' }).click()
   const file = await downloading
-  expect(file.suggestedFilename()).toMatch(/^findash-dados-\d{4}-\d{2}-\d{2}\.json$/)
+  expect(file.suggestedFilename()).toMatch(/^prumo-dados-\d{4}-\d{2}-\d{2}\.json$/)
   const exported = JSON.parse(await readFile((await file.path())!, 'utf8')) as { formato: string; conta: { email: string }; colecoes: Record<string, { description?: string; createdAt?: string }[]> }
-  expect(exported.formato).toBe('findash-dados')
+  expect(exported.formato).toBe('prumo-dados')
   expect(exported.conta.email).toBe(email)
   expect(exported.colecoes.transactions).toHaveLength(1)
   expect(exported.colecoes.transactions![0]).toMatchObject({ description: 'Mercado do mês', createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) })

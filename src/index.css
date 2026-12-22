@@ -44,6 +44,7 @@
   --animate-float: float 9s ease-in-out infinite;
   --animate-ticker: ticker 45s linear infinite;
   --animate-grow-x: grow-x 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-loading-bar: loading-bar 1.1s ease-in-out infinite;
 
   @keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
   @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -53,6 +54,7 @@
   /* faixa de cotações: o conteúdo vem duplicado, então andar metade da largura fecha o ciclo sem salto */
   @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
   @keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes loading-bar { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 }
 
 /* Cores dos gráficos (SVG aceita var() nos atributos fill/stroke). Conferidas no validador de paleta. */
@@ -93,9 +95,11 @@
     --color-brand-300: #1f7a58;
     --color-brand-700: #6ee7b7;
     --color-brand-800: #a7f3d0;
+    --color-emerald-100: #0f3a2c;
     --color-emerald-600: #34d399;
     --color-emerald-700: #6ee7b7;
     --color-red-50: #35141a;
+    --color-red-100: #4a1a22;
     --color-red-600: #f87171;
     --color-red-700: #fca5a5;
     --color-amber-50: #33240a;
@@ -128,6 +132,11 @@ body { @apply bg-slate-50 text-slate-900 antialiased; }
 /* ------------------------------------------------------------------------------------------------
  * Acessibilidade (painel em src/features/a11y; atributos aplicados por src/lib/a11y.ts e public/theme-init.js)
  * ---------------------------------------------------------------------------------------------- */
+
+/* Celular: a barra superior fica fixa; âncoras (#casa) e o campo focado com Tab não podem parar embaixo dela. */
+@media (width < 48rem) {
+  html { scroll-padding-top: 4.5rem; }
+}
 
 /* Reduzir movimento (sistema ou painel): nenhuma animação ou transição perceptível. */
 @media (prefers-reduced-motion: reduce) {

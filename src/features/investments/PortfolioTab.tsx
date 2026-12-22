@@ -16,6 +16,7 @@ import { allocationByClass, buildLedger, operationKind, operationOrder, operatio
 import { PositionsTable } from './PositionsTable'
 import { ASSET_CLASSES, INDEXERS, investmentSchema, RATE_LIMITS, toInvestmentData, type InvestmentForm } from './schema'
 import type { Portfolio } from './usePortfolio'
+import { scrollBehavior } from '@/lib/motion'
 
 // blankMissing + shouldUnregister: o reset limpa de verdade os campos opcionais (ver lib/forms.ts)
 const empty = (): InvestmentForm => blankMissing<InvestmentForm>({
@@ -105,7 +106,7 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
       ...empty(), kind: operationKind(op), ticker: op.ticker, assetClass: op.assetClass, quantity: op.quantity, averagePrice: op.averagePrice,
       purchaseDate: op.purchaseDate, fees: op.fees, fxRate: op.fxRate, indexer: op.indexer, rate: op.rate, maturityDate: op.maturityDate, taxExempt: op.taxExempt === true,
     }))
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: scrollBehavior() })
     focusField()
   }
 
@@ -208,7 +209,7 @@ export function PortfolioTab({ portfolio }: { portfolio: Portfolio }) {
           {rows.length > 0 && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
               <Card title="Posições" className={allocation.length > 1 ? 'lg:col-span-2' : 'lg:col-span-3'}>
-                <PositionsTable rows={rows} onPrice={(key) => { setPricing(key); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+                <PositionsTable rows={rows} onPrice={(key) => { setPricing(key); window.scrollTo({ top: 0, behavior: scrollBehavior() }) }} />
               </Card>
               {/* com uma só classe seria uma barra de 100%: o número já está nas posições */}
               {allocation.length > 1 && (

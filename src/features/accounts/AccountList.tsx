@@ -44,7 +44,7 @@ export function AccountList({ accounts, balances, cards, rates, loading, onEdit,
           const open = invoices?.invoices.find((i) => i.status === 'open')
           const due = invoices ? amountDue(invoices) : 0
           return (
-            <li key={a.id} className={cn('flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between', a.archived && 'opacity-60')}>
+            <li key={a.id} className={cn('flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between', a.archived && 'bg-slate-50')}>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 font-medium">
                   <span className="text-slate-500">{KIND_ICON[a.kind]}</span>
@@ -63,7 +63,7 @@ export function AccountList({ accounts, balances, cards, rates, loading, onEdit,
               </div>
               <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
                 <div className="text-right">
-                  <p className={cn('font-semibold tabular-nums', balance < 0 && 'text-red-600')} aria-label={`Saldo de ${a.name}`}>{formatMoney(balance, a.currency)}</p>
+                  <p className={cn('font-semibold tabular-nums', balance < 0 && 'text-red-600')} role="group" aria-label={`Saldo de ${a.name}`}>{formatMoney(balance, a.currency)}</p>
                   {inBrl !== undefined && <p className="text-xs text-slate-500 tabular-nums">{Number.isNaN(inBrl) ? 'sem cotação' : `≈ ${formatMoney(inBrl)}`}</p>}
                 </div>
                 <div className="flex items-center">

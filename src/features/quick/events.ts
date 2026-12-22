@@ -4,8 +4,8 @@ import type { TransactionType } from '@/db'
  * Atalhos globais: a busca rápida (paleta de comandos) e o lançamento rápido abrem de qualquer tela, pelo teclado
  * ou por botões. Os componentes ficam montados no layout e escutam estes eventos.
  */
-export const QUICK_ADD_EVENT = 'findash:quick-add'
-export const PALETTE_EVENT = 'findash:palette'
+export const QUICK_ADD_EVENT = 'prumo:quick-add'
+export const PALETTE_EVENT = 'prumo:palette'
 
 export const openQuickAdd = (type: TransactionType = 'expense') =>
   window.dispatchEvent(new CustomEvent<TransactionType>(QUICK_ADD_EVENT, { detail: type }))

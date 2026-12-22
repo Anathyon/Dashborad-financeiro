@@ -78,7 +78,7 @@ test('central de alertas: orçamento estourado e conta recorrente, dispensar, tr
   await bell.click()
   await panel(page).getByRole('button', { name: 'Ativar lembretes do navegador' }).click()
   await expect(panel(page)).toContainText('Lembretes do navegador ativos.')
-  await expect.poll(() => shown(page)).toEqual([{ title: 'FinDash: 1 alerta', body: '• Orçamento de Moradia estourado' }])
+  await expect.poll(() => shown(page)).toEqual([{ title: 'Prumo: 1 alerta', body: '• Orçamento de Moradia estourado' }])
   await page.reload()
   await expect(bell).toHaveAccessibleName('Alertas: 2')
   await page.waitForTimeout(500)

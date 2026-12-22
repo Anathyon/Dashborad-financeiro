@@ -47,7 +47,7 @@ describe('aceite dos termos', () => {
   })
 
   it('um aceite de versão anterior guardado na aba não conta', async () => {
-    sessionStorage.setItem('findash:aceite:u1', 'versao-antiga')
+    sessionStorage.setItem('prumo:aceite:u1', 'versao-antiga')
     const { acceptedThisSession } = await freshModules()
     expect(acceptedThisSession('u1')).toBe(false)
   })
@@ -64,7 +64,7 @@ describe('aceite dos termos', () => {
   })
 
   it('aceite perdido num recarregamento: não pede de novo e grava outra vez quando o servidor confirma a falta', async () => {
-    sessionStorage.setItem('findash:aceite:u1', LEGAL_VERSION)
+    sessionStorage.setItem('prumo:aceite:u1', LEGAL_VERSION)
     const { ConsentGate } = await freshModules()
 
     fake.consents = { items: [], loading: false, error: null, fromCache: true }
@@ -84,7 +84,7 @@ describe('aceite dos termos', () => {
   })
 
   it('um aceite que já apareceu e depois sumiu (conta excluída) não é recriado', async () => {
-    sessionStorage.setItem('findash:aceite:u1', LEGAL_VERSION)
+    sessionStorage.setItem('prumo:aceite:u1', LEGAL_VERSION)
     const { ConsentGate } = await freshModules()
 
     fake.consents = { items: [{ id: LEGAL_VERSION }], loading: false, error: null, fromCache: false }

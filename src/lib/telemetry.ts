@@ -23,11 +23,17 @@ export function parseDsn(dsn: string | undefined): SentryDsn | undefined {
   }
 }
 
-/** Tira de textos de erro o que pode identificar alguém: e-mails, tokens longos e sequências numéricas longas. */
+/**
+ * Tira de textos de erro o que pode identificar alguém: e-mails, tokens longos, ids do Firebase (uid de 28 caracteres,
+ * ids de documento de 20, caminhos como users/<uid>/...) e sequências numéricas longas.
+ */
 export function scrub(text: string): string {
   return text
     .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[e-mail]')
+    .replace(/\b(users|households|memberships|members|invites)\/[^/\s]+/g, '$1/[id]')
     .replace(/\b[\w-]{32,}\b/g, '[token]')
+    // letras e números misturados, 20 ou mais: ids gerados (códigos como auth/requires-recent-login não têm números)
+    .replace(/\b(?=[\w-]*\d)(?=[\w-]*[a-zA-Z])[\w-]{20,}\b/g, '[id]')
     .replace(/\d{6,}/g, '[número]')
     .slice(0, 500)
 }
@@ -65,7 +71,7 @@ export function buildEvent(error: unknown, ctx: { origin: string; path: string; 
     timestamp: Date.now() / 1000,
     platform: 'javascript',
     level: 'error',
-    release: `findash@${ctx.release}`,
+    release: `prumo@${ctx.release}`,
     environment: ctx.environment,
     tags: { origem: ctx.source, online: String(typeof navigator === 'undefined' ? true : navigator.onLine) },
     request: { url: `${ctx.origin}${ctx.path}`, headers: { 'User-Agent': ctx.userAgent } },

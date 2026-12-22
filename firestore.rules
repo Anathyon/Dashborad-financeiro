@@ -385,12 +385,13 @@ service cloud.firestore {
       match /invites/{code} {
         // ler um convite exige saber o código (aleatório): não dá para listar os das casas dos outros
         allow get: if signedIn();
-        allow list: if isMember(hid);
+        // só o dono vê os convites pendentes: um membro removido não guarda um código para voltar
+        allow list: if isHouseholdOwner(hid);
         allow create: if isHouseholdOwner(hid)
           && validInviteDoc(code, request.resource.data)
           && stampsOnCreate(request.resource.data);
-        // revogado por um membro, ou consumido por quem entra com ele
-        allow delete: if isMember(hid)
+        // revogado pelo dono, ou consumido por quem entra com ele
+        allow delete: if isHouseholdOwner(hid)
           || (signedIn() && getAfter(memberPath(hid, request.auth.uid)).data.get('invite', '') == code);
       }
     }

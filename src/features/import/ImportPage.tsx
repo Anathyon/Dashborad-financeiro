@@ -213,7 +213,7 @@ export function ImportPage() {
               const category = categoryOf(r)
               const done = r.status === 'imported'
               return (
-                <li key={r.id} className={cn('flex items-start gap-3 py-3', done && 'opacity-60')}>
+                <li key={r.id} className={cn('flex items-start gap-3 py-3', done && 'bg-slate-50')}>
                   <input type="checkbox" className={cn(checkbox, 'mt-1')} aria-label={`Importar ${label}`} checked={isSelected(r)} disabled={done}
                     onChange={(e) => setPicks((m) => new Map(m).set(r.id, e.target.checked))} />
                   <div className="min-w-0 flex-1">

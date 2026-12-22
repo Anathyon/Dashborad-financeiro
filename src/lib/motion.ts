@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Menos movimento: vale a preferência do sistema ("reduzir movimento") ou a do próprio FinDash (painel de
+ * Menos movimento: vale a preferência do sistema ("reduzir movimento") ou a do próprio Prumo (painel de
  * acessibilidade, que marca `data-motion="reduce"` no <html>). O CSS segue as mesmas duas fontes; este hook
  * serve ao que o CSS não alcança (animações dos gráficos, rolagem suave, contadores).
  */
-export const MOTION_EVENT = 'findash:motion'
+export const MOTION_EVENT = 'prumo:motion'
 
 const media = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null)
 

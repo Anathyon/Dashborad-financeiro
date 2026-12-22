@@ -23,7 +23,7 @@ export interface A11yPrefs {
   readingGuide: boolean
 }
 
-export const A11Y_KEY = 'findash:a11y'
+export const A11Y_KEY = 'prumo:a11y'
 export const A11Y_DEFAULTS: A11yPrefs = {
   textSize: 100, contrast: false, reduceMotion: false, underlineLinks: false, textSpacing: false,
   legibleFont: false, bigCursor: false, strongFocus: false, readingGuide: false,

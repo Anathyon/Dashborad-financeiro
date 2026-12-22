@@ -7,7 +7,7 @@ import { budgetRows } from '@/features/planning/budgets'
 import { toBrlTransactions } from '@/features/transactions/currency'
 import { monthKey } from '@/features/transactions/summary'
 import { useWorkspace } from '@/features/workspace/WorkspaceProvider'
-import { todayIso } from '@/lib/dates'
+import { useToday } from '@/lib/useToday'
 import { useCollection } from '@/lib/useCollection'
 import { budgetAlerts, darfAlerts, invoiceAlerts, maturityAlerts, priceAlerts, recurringAlerts, sortAlerts, type Alert } from './alerts'
 import { lastReminder, readDismissed, remindersEnabled, setLastReminder, setRemindersEnabled, writeDismissed } from './prefs'
@@ -37,7 +37,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
   const investments = useCollection<Investment>('investments')
   const watchlist = useCollection<WatchItem>('watchlist')
   const { accounts, byId, rates, loading: accountsLoading } = useAccounts()
-  const [today] = useState(todayIso)
+  const today = useToday() // acompanha a virada do dia (o app instalado pode ficar dias aberto)
 
   const ready = ![transactions, transfers, budgets, recurring, investments, watchlist].some((c) => c.loading) && !accountsLoading
 

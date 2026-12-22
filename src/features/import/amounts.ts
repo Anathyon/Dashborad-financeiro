@@ -13,10 +13,13 @@ export type DecimalMark = ',' | '.'
 export function parseAmount(raw: string, decimal?: DecimalMark): number | null {
   let s = raw.replace(/[−‒–—]/g, '-').replace(/\s+/g, '').replace(/R\$|US\$|U\$|€|BRL|USD|EUR/gi, '')
   let sign = 1
+  // "D" (débito) ou "C" (crédito) no fim decide o sinal sozinho: "-10,00 D" continua sendo uma saída
+  let suffix = 0
+  if (/[dD]$/.test(s)) { suffix = -1; s = s.slice(0, -1) } else if (/[cC]$/.test(s)) { suffix = 1; s = s.slice(0, -1) }
   if (/^\(.*\)$/.test(s)) { sign = -1; s = s.slice(1, -1) }
-  if (/[dD]$/.test(s)) { sign = -sign; s = s.slice(0, -1) } else if (/[cC]$/.test(s)) s = s.slice(0, -1)
   if (s.startsWith('-')) { sign = -sign; s = s.slice(1) } else if (s.startsWith('+')) s = s.slice(1)
   if (s.endsWith('-')) { sign = -sign; s = s.slice(0, -1) }
+  if (suffix !== 0) sign = suffix
   if (!/^[\d.,]+$/.test(s) || !/\d/.test(s)) return null
   const mark = decimal ?? guessDecimal(s)
   const normalized = mark === ',' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')

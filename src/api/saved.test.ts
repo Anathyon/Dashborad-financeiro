@@ -2,7 +2,7 @@ import { setUidGetter } from '@/lib/authToken'
 import { readSaved, SAVED_MAX_AGE, SAVED_MAX_ENTRIES, savedQuery, writeSaved } from './saved'
 
 const KEY = ['quote', 'b3', 'PETR4'] as const
-const mine = (uid = 'u1') => Object.keys(localStorage).filter((k) => k.startsWith('findash:mercado:') && k.endsWith(`:${uid}`))
+const mine = (uid = 'u1') => Object.keys(localStorage).filter((k) => k.startsWith('prumo:mercado:') && k.endsWith(`:${uid}`))
 
 beforeEach(() => {
   localStorage.clear()
@@ -18,9 +18,9 @@ describe('dados de mercado salvos no aparelho', () => {
     expect(readSaved(KEY, 2000)).toBeUndefined()
   })
 
-  it('a chave começa com findash: e termina no uid (a exclusão da conta apaga)', () => {
+  it('a chave começa com prumo: e termina no uid (a exclusão da conta apaga)', () => {
     writeSaved(KEY, { price: 1 })
-    expect(mine()).toEqual(['findash:mercado:["quote","b3","PETR4"]:u1'])
+    expect(mine()).toEqual(['prumo:mercado:["quote","b3","PETR4"]:u1'])
   })
 
   it('sem sessão não guarda nem lê nada', () => {
@@ -38,9 +38,9 @@ describe('dados de mercado salvos no aparelho', () => {
   })
 
   it('conteúdo estragado é ignorado e apagado', () => {
-    localStorage.setItem('findash:mercado:["quote","b3","PETR4"]:u1', '{quebrado')
+    localStorage.setItem('prumo:mercado:["quote","b3","PETR4"]:u1', '{quebrado')
     expect(readSaved(KEY)).toBeUndefined()
-    localStorage.setItem('findash:mercado:["quote","b3","PETR4"]:u1', JSON.stringify({ at: 1 }))
+    localStorage.setItem('prumo:mercado:["quote","b3","PETR4"]:u1', JSON.stringify({ at: 1 }))
     expect(readSaved(KEY, 2)).toBeUndefined()
     expect(mine()).toEqual([])
   })

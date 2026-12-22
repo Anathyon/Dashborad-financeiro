@@ -28,6 +28,7 @@ import { describeTransaction, MAX_INSTALLMENTS, planInstallments } from './insta
 import { transactionSchema, type TransactionForm } from './schema'
 import { monthKey, totals } from './summary'
 import { MAX_TAGS, tagCounts } from './tags'
+import { scrollBehavior } from '@/lib/motion'
 
 const today = () => format(new Date(), 'yyyy-MM-dd')
 // blankMissing + shouldUnregister: o reset limpa de verdade os campos opcionais; antes as parcelas de uma compra passavam para a seguinte (ver lib/forms.ts)
@@ -104,7 +105,11 @@ export function TransactionsPage() {
     const currency = (accountValue && byId.get(accountValue)?.currency) || 'BRL'
     const first = parts[0] ?? 0
     const last = parts.at(-1) ?? 0
-    return first === last ? `${n} parcelas de ${formatMoney(first, currency)}, uma por mês` : `${n} parcelas de ${formatMoney(last, currency)} (a primeira de ${formatMoney(first, currency)}), uma por mês`
+    if (first === last) return `${n} parcelas de ${formatMoney(first, currency)}, uma por mês`
+    // as primeiras absorvem os centavos que sobram: R$ 100,01 em 3 = 33,34 + 33,34 + 33,33
+    const bigger = parts.filter((p) => p === first).length
+    const which = bigger === 1 ? 'a primeira' : `as ${bigger} primeiras`
+    return `${n} parcelas de ${formatMoney(last, currency)} (${which} de ${formatMoney(first, currency)}), uma por mês`
   })()
 
   // Não aguardamos a confirmação do servidor: o Firestore aplica a escrita no cache local na hora
@@ -135,7 +140,7 @@ export function TransactionsPage() {
   const startEdit = (t: Transaction) => {
     setEditing(t.id)
     reset(blankMissing({ ...empty(), type: t.type, description: t.description, amount: t.amount, category: t.category, date: t.date, accountId: t.accountId, tags: t.tags ?? [] }))
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.scrollTo({ top: 0, behavior: scrollBehavior() })
     setFocusRequest((n) => n + 1)
   }
 

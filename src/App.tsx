@@ -4,8 +4,9 @@ import { NotFound } from '@/components/NotFound'
 import { RouteError } from '@/components/RouteError'
 import { shouldRetry } from '@/lib/http'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createBrowserRouter, RouterProvider } from 'react-router-dom'
+import { createBrowserRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { AppLayout } from '@/components/layout/AppLayout'
+import { usePageChange } from '@/components/layout/usePageChange'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { RequireAuth } from '@/features/auth/RequireAuth'
@@ -29,7 +30,13 @@ const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>
   lazy: async () => ({ Component: (await load())[name] }),
 })
 
-const router = createBrowserRouter([
+/** Raiz de todas as rotas: cuida do que vale para qualquer troca de página (topo e foco). */
+function Root() {
+  usePageChange()
+  return <Outlet />
+}
+
+const router = createBrowserRouter([{ element: <Root />, errorElement: <RouteError />, children: [
   { path: '/login', element: <LoginPage />, errorElement: <RouteError /> },
   // públicas: dá para ler antes de criar a conta
   { path: '/termos', errorElement: <RouteError />, HydrateFallback: () => null, ...lazyPage(() => import('@/features/legal/TermsPage'), 'TermsPage') },
@@ -62,7 +69,7 @@ const router = createBrowserRouter([
       },
     ],
   },
-])
+] }])
 
 export default function App() {
   return (

@@ -18,6 +18,9 @@ export interface Invoice {
 }
 
 const monthKeyOf = (year: number, month: number) => `${year}-${String(month).padStart(2, '0')}`
+/** "2026-12" ↔ número de meses desde o ano 0 (para somar meses sem passar por datas) */
+const monthIndex = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7)) - 1
+const keyOfIndex = (index: number) => monthKeyOf(Math.floor(index / 12), (index % 12) + 1)
 const shift = (year: number, month: number, delta: number) => {
   const index = year * 12 + (month - 1) + delta
   return { year: Math.floor(index / 12), month: (index % 12) + 1 }
@@ -54,10 +57,24 @@ export function buildInvoices(card: Account, transactions: Transaction[], transf
   const { closingDay, dueDay } = card
   if (card.kind !== 'credit-card' || closingDay === undefined || dueDay === undefined) return { invoices: [] as Invoice[], previousDebt: 0 }
 
+  // Parcelas caem em faturas seguidas, a partir da fatura da 1ª. Pela data de cada uma não daria certo: numa compra do
+  // dia 31 num cartão que fecha dia 30, a parcela de fevereiro (dia 28) voltaria para a fatura de antes. A fatura da 1ª
+  // é a mais tardia estimada pelas parcelas presentes, porque o ajuste ao fim do mês só antecipa a data.
+  const firstInvoice = new Map<string, number>() // grupo do parcelamento → monthIndex da fatura da 1ª parcela
+  for (const t of transactions) {
+    if (t.accountId !== card.id || !t.installment) continue
+    const estimate = monthIndex(invoiceKeyFor(t.date, closingDay)) - (t.installment.index - 1)
+    firstInvoice.set(t.installment.group, Math.max(firstInvoice.get(t.installment.group) ?? estimate, estimate))
+  }
+  const keyOf = (t: Transaction) => {
+    const first = t.installment ? firstInvoice.get(t.installment.group) : undefined
+    return first === undefined || !t.installment ? invoiceKeyFor(t.date, closingDay) : keyOfIndex(first + t.installment.index - 1)
+  }
+
   const totals = new Map<string, number>() // centavos por fatura
   for (const t of transactions) {
     if (t.accountId !== card.id) continue
-    const key = invoiceKeyFor(t.date, closingDay)
+    const key = keyOf(t)
     totals.set(key, (totals.get(key) ?? 0) + (t.type === 'expense' ? toCents(t.amount) : -toCents(t.amount)))
   }
   const currentKey = invoiceKeyFor(today, closingDay)
@@ -72,7 +89,10 @@ export function buildInvoices(card: Account, transactions: Transaction[], transf
 
   const invoices = [...totals.keys()].sort().map((key): Invoice => {
     const dates = invoiceDates(key, closingDay, dueDay)
-    const total = Math.max(0, totals.get(key) ?? 0)
+    const net = totals.get(key) ?? 0
+    // estorno maior que as compras da fatura: a sobra vira crédito para as próximas (como um pagamento)
+    if (net < 0) left -= net
+    const total = Math.max(0, net)
     const paid = Math.min(total, left)
     left -= paid
     const status: Invoice['status'] = today < dates.start ? 'future' : today <= dates.closing ? 'open' : paid >= total ? 'paid' : 'closed'

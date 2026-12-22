@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { Recurring, Transaction } from '@/db'
-import { todayIso } from '@/lib/dates'
+import { useToday } from '@/lib/useToday'
 import { useCollection, useRepo } from '@/lib/useCollection'
 import { planGeneration } from './schedule'
 
@@ -12,17 +12,10 @@ import { planGeneration } from './schedule'
 export function useRecurringGenerator() {
   const { items, loading, error, fromCache, repo: recurringRepo } = useCollection<Recurring>('recurring', undefined, { metadata: true })
   const transactions = useRepo<Transaction>('transactions', 'date')
-  const [today, setToday] = useState(() => todayIso())
+  // o dia virou com o app aberto, ou a aba voltou depois de muito tempo
+  const today = useToday()
   /** planos já enviados (evita repetir enquanto a gravação não volta no snapshot) */
   const sent = useRef(new Set<string>())
-
-  // o dia virou com o app aberto, ou a aba voltou depois de muito tempo
-  useEffect(() => {
-    const refresh = () => setToday((t) => { const now = todayIso(); return now === t ? t : now })
-    const timer = window.setInterval(refresh, 60_000)
-    document.addEventListener('visibilitychange', refresh)
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh) }
-  }, [])
 
   useEffect(() => {
     if (loading || error) return

@@ -58,7 +58,7 @@ describe('manifesto do app', () => {
   }
 
   it('tem o mínimo para o navegador oferecer a instalação', () => {
-    expect(manifest).toMatchObject({ short_name: 'FinDash', start_url: '/', display: 'standalone', lang: 'pt-BR' })
+    expect(manifest).toMatchObject({ short_name: 'Prumo', start_url: '/', display: 'standalone', lang: 'pt-BR' })
     const png = manifest.icons.filter((i) => i.type === 'image/png')
     expect(png.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']))
     expect(manifest.icons.some((i) => i.purpose === 'maskable')).toBe(true)

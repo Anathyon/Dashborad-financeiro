@@ -11,6 +11,7 @@ import { amountDue, buildInvoices } from './invoices'
 import { OrphanTransactionsCard } from './OrphanTransactionsCard'
 import { TransferCard, type TransferPrefill } from './TransferCard'
 import { useAccounts } from './useAccounts'
+import { scrollBehavior } from '@/lib/motion'
 
 export function AccountsPage() {
   const { accounts, byId, loading: loadingAccounts, error: accountsError, repo, rates, ratesError, refetchRates, hasForeign } = useAccounts()
@@ -24,9 +25,9 @@ export function AccountsPage() {
   const [prefill, setPrefill] = useState<TransferPrefill | null>(null)
   const [transferKey, setTransferKey] = useState(0)
 
-  const balances = useMemo(() => accountBalances(accounts, transactions.items, transfers.items), [accounts, transactions.items, transfers.items])
-  const worth = useMemo(() => netWorth(accounts, balances, rates), [accounts, balances, rates])
   const today = todayIso()
+  const balances = useMemo(() => accountBalances(accounts, transactions.items, transfers.items, today), [accounts, transactions.items, transfers.items, today])
+  const worth = useMemo(() => netWorth(accounts, balances, rates), [accounts, balances, rates])
   const cards = useMemo(() => new Map(accounts
     .filter((a) => a.kind === 'credit-card')
     .map((a) => [a.id, buildInvoices(a, transactions.items, transfers.items, today)])), [accounts, transactions.items, transfers.items, today])
@@ -34,7 +35,7 @@ export function AccountsPage() {
     .filter(([id]) => !byId.get(id)?.archived)
     .reduce((s, [, result]) => s + Math.round(amountDue(result) * 100), 0) / 100, [cards, byId])
 
-  const startEdit = (a: Account) => { setEditing(a); setFormKey((k) => k + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const startEdit = (a: Account) => { setEditing(a); setFormKey((k) => k + 1); window.scrollTo({ top: 0, behavior: scrollBehavior() }) }
   const payInvoice = (card: Account) => {
     const from = activeAccounts(accounts).find((a) => a.kind !== 'credit-card' && a.currency === card.currency)
     setPrefill({ fromAccountId: from?.id ?? '', toAccountId: card.id, amount: amountDue(cards.get(card.id) ?? { invoices: [], previousDebt: 0 }), description: `Fatura ${card.name}` })

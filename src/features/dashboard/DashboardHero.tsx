@@ -55,7 +55,7 @@ export function DashboardHero({ now, sum, hasMonthItems, hasAnyItems, accountsTo
           onClick={() => openQuickAdd()}
           className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-[#065f46] shadow-sm transition-transform hover:bg-[#ecfdf5] motion-safe:hover:-translate-y-px"
         >
-          <Plus size={16} aria-hidden /> Nova transação
+          <Plus size={16} aria-hidden /> Novo lançamento
         </button>
         {LINKS.map(({ to, label, icon: Icon }) => (
           <Link key={to} to={to} className={secondary}><Icon size={16} aria-hidden /> {label}</Link>

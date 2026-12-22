@@ -21,6 +21,16 @@ describe('fetchJson', () => {
     mockFetch(async () => response({}, { ok: false, status: 429 }))
     await expect(fetchJson('/x')).rejects.toMatchObject({ kind: 'http', status: 429 })
   })
+  it('guarda o código de erro mandado pelo serviço', async () => {
+    mockFetch(async () => new Response(JSON.stringify({ error: 'daily_limit' }), { status: 429, headers: { 'Content-Type': 'application/json' } }))
+    await expect(fetchJson('/x')).rejects.toMatchObject({ kind: 'http', status: 429, code: 'daily_limit' })
+  })
+  it('ignora corpo de erro que não é um código simples', async () => {
+    mockFetch(async () => new Response('<html>erro</html>', { status: 502, headers: { 'Content-Type': 'text/html' } }))
+    await expect(fetchJson('/x')).rejects.toMatchObject({ status: 502, code: undefined })
+    mockFetch(async () => new Response(JSON.stringify({ error: '<script>' }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+    await expect(fetchJson('/x')).rejects.toMatchObject({ status: 400, code: undefined })
+  })
   it('classifica timeout (AbortError)', async () => {
     mockFetch(async () => { throw Object.assign(new Error('abort'), { name: 'AbortError' }) })
     await expect(fetchJson('/x')).rejects.toMatchObject({ kind: 'timeout' })
@@ -51,6 +61,8 @@ describe('friendlyError', () => {
     [new HttpError('http', '', 404), 'Não encontramos'],
     [new HttpError('http', '', 429), 'Limite'],
     [new HttpError('http', '', 503), 'instável'],
+    [new HttpError('http', '', 403, 'plan_limit'), 'fora do plano'],
+    [new HttpError('http', '', 429, 'daily_limit'), 'limite de consultas de hoje'],
     [new Error('qualquer'), 'Algo deu errado'],
   ])('mensagem para %#', (err, text) => {
     expect(friendlyError(err).title).toContain(text)

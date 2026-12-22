@@ -39,7 +39,7 @@ describe('primeiros passos', () => {
     hide('ana')
     expect(isHidden('ana')).toBe(true)
     expect(isHidden('beto')).toBe(false)
-    // a exclusão da conta apaga as chaves findash:*:<uid>; esta segue o padrão
-    expect(Object.keys(localStorage)).toEqual(['findash:onboarding:hidden:ana'])
+    // a exclusão da conta apaga as chaves prumo:*:<uid>; esta segue o padrão
+    expect(Object.keys(localStorage)).toEqual(['prumo:onboarding:hidden:ana'])
   })
 })

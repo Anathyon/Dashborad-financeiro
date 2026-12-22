@@ -11,6 +11,7 @@ import { useCollection } from '@/lib/useCollection'
 import { RecurringForm } from './RecurringForm'
 import { isRunning, nextOccurrence } from './schedule'
 import { monthlyTotals } from './totals'
+import { scrollBehavior } from '@/lib/motion'
 
 const icon = 'rounded p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-2 focus-visible:outline-brand-600'
 
@@ -34,7 +35,7 @@ export function RecurringPage() {
   const sorted = useMemo(() => [...items].sort((a, b) =>
     Number(isRunning(a, today) === false) - Number(isRunning(b, today) === false) || a.description.localeCompare(b.description, 'pt-BR')), [items, today])
 
-  const startEdit = (r: Recurring) => { setEditing(r); setFormKey((k) => k + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const startEdit = (r: Recurring) => { setEditing(r); setFormKey((k) => k + 1); window.scrollTo({ top: 0, behavior: scrollBehavior() }) }
   // retomar não cria o que ficou para trás durante a pausa: a contagem recomeça de hoje
   const toggle = (r: Recurring) => void repo.update(r.id, r.paused
     ? { paused: undefined, generatedThrough: [r.generatedThrough, addDaysIso(today, -1)].filter((d): d is string => d !== undefined).sort().at(-1) }

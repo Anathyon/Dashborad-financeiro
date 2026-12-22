@@ -4,7 +4,7 @@ import { ErrorState } from '@/components/ui/primitives'
 import { cn } from '@/lib/cn'
 import { formatPct } from '@/lib/format'
 import { HttpError } from '@/lib/http'
-import { useWatchlist } from './useMarket'
+import { useWatchlist, normalizeTicker } from './useMarket'
 
 /** Variação com ícone e sinal (o sentido nunca vem só da cor). `value`: fração. */
 export function Change({ value, className, size = 'sm' }: { value: number | undefined; className?: string; size?: 'sm' | 'lg' }) {
@@ -37,6 +37,9 @@ export function FavoriteButton({ ticker, className, withLabel }: { ticker: strin
   const active = watchlist.isFavorite(ticker)
   const toggle = () => {
     setError(false)
+    // o alerta de preço mora no favorito: tirar a estrela apaga o alerta junto
+    const alert = active ? watchlist.items.find((w) => w.id === normalizeTicker(ticker))?.target : undefined
+    if (alert !== undefined && !confirm(`Remover ${ticker} dos favoritos? O alerta de preço dele também será apagado.`)) return
     const op = active ? watchlist.remove(ticker) : watchlist.add(ticker)
     op.catch(() => setError(true))
   }

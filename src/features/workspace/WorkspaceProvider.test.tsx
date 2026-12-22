@@ -31,7 +31,7 @@ describe('WorkspaceProvider', () => {
   })
 
   it('com uma casa escolhida, espera a lista e abre a casa', () => {
-    localStorage.setItem('findash:workspace:u1', 'h1')
+    localStorage.setItem('prumo:workspace:u1', 'h1')
     renderProvider()
     expect(screen.getByText('Carregando…')).toBeInTheDocument()
     act(() => fake.emit?.([{ id: 'h1', name: 'Casa', role: 'member' }]))
@@ -40,7 +40,7 @@ describe('WorkspaceProvider', () => {
 
   it('a espera tem limite: com rede ruim abre na área pessoal e troca quando a lista chega', () => {
     vi.useFakeTimers()
-    localStorage.setItem('findash:workspace:u1', 'h1')
+    localStorage.setItem('prumo:workspace:u1', 'h1')
     renderProvider()
     expect(screen.getByText('Carregando…')).toBeInTheDocument()
     act(() => { vi.advanceTimersByTime(5000) })
@@ -50,7 +50,7 @@ describe('WorkspaceProvider', () => {
   })
 
   it('casa que não está mais na lista: fica na área pessoal', () => {
-    localStorage.setItem('findash:workspace:u1', 'h-antiga')
+    localStorage.setItem('prumo:workspace:u1', 'h-antiga')
     renderProvider()
     act(() => fake.emit?.([]))
     expect(screen.getByText('personal:u1:-')).toBeInTheDocument()

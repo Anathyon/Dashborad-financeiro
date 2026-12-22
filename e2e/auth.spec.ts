@@ -118,12 +118,12 @@ test('recuperar senha exige um e-mail válido e confirma o envio', async ({ page
 
 test('título da aba e marcos de navegação acompanham a tela', async ({ page }) => {
   await page.goto('/login')
-  await expect(page).toHaveTitle('Entrar · FinDash')
+  await expect(page).toHaveTitle('Entrar · Prumo')
   await expect(page.getByRole('main')).toBeVisible()
   await expect(page.getByRole('heading', { level: 1, name: 'Entre na sua conta' })).toBeVisible()
   await expect(page.getByRole('form', { name: 'Entre na sua conta' })).toBeVisible()
   await page.getByRole('button', { name: 'Criar conta', exact: true }).click()
-  await expect(page).toHaveTitle('Criar conta · FinDash')
+  await expect(page).toHaveTitle('Criar conta · Prumo')
   await expect(page.getByRole('heading', { level: 1, name: 'Crie sua conta gratuita' })).toBeVisible()
 })
 

@@ -2,7 +2,7 @@ import type { FirebaseApp } from 'firebase/app'
 import type { AppCheck } from 'firebase/app-check'
 
 /**
- * Firebase App Check (opcional): mostra ao Firestore, ao Auth e ao proxy de cotações que a requisição vem do FinDash
+ * Firebase App Check (opcional): mostra ao Firestore, ao Auth e ao proxy de cotações que a requisição vem do Prumo
  * aberto num navegador de verdade (via reCAPTCHA), e não de um script que copiou a configuração pública do projeto.
  *
  * Liga com VITE_APPCHECK_SITE_KEY (chave do reCAPTCHA Enterprise; com VITE_APPCHECK_PROVIDER=v3, do reCAPTCHA v3).

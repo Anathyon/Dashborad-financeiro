@@ -12,7 +12,7 @@ const env = (key: string, placeholder: string) => {
 }
 
 export const LEGAL_INFO = {
-  /** nome ou razão social de quem oferece o FinDash (controlador dos dados) */
+  /** nome ou razão social de quem oferece o Prumo (controlador dos dados) */
   controller: env('VITE_LEGAL_CONTROLLER', 'nome ou razão social do responsável'),
   /** CPF ou CNPJ */
   document: env('VITE_LEGAL_DOCUMENT', 'CPF ou CNPJ'),

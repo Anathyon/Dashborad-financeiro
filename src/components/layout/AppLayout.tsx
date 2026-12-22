@@ -1,6 +1,6 @@
 import { LogOut, Menu, Plus, Search, X } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigation } from 'react-router-dom'
 import { Logo } from '@/components/ui/Logo'
 import { NAV_GROUPS, type NavItem } from './nav'
 import { ThemeToggle } from '@/components/ui/ThemeToggle'
@@ -17,6 +17,7 @@ import { isApple, openPalette, openQuickAdd } from '@/features/quick/events'
 import { QuickAddDialog } from '@/features/quick/QuickAddDialog'
 import { cn } from '@/lib/cn'
 import { APP_NAME } from '@/lib/useDocumentTitle'
+import { useBackdropClose } from '@/components/ui/useBackdropClose'
 
 
 function Brand() {
@@ -115,7 +116,10 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppLayout() {
   const drawer = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
   const { pathname } = useLocation()
+  // a primeira visita a uma página baixa o código dela: a barra no topo mostra que o clique funcionou
+  const navigating = useNavigation().state === 'loading'
   const section = pathname.split('/')[1] ?? ''
   const { personal, workspace } = useWorkspace()
   const personalId = personal.id
@@ -156,6 +160,11 @@ export function AppLayout() {
     // key: ao trocar de usuário, os alertas dispensados e os lembretes do anterior não vazam para o novo
     <AlertsProvider key={personalId}>
       <div className="min-h-screen md:flex">
+        {navigating && (
+          <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-brand-100 print:hidden">
+            <div className="h-full w-1/3 bg-primary motion-safe:animate-loading-bar" />
+          </div>
+        )}
         <a href="#conteudo" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:shadow">
           Pular para o conteúdo
         </a>
@@ -178,7 +187,7 @@ export function AppLayout() {
         <dialog
           ref={drawer}
           aria-label="Menu"
-          onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }} // clique no fundo escurecido
+          {...backdropClose} // clique no fundo escurecido (não um arrasto que termina nele)
           className="m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-surface p-0 backdrop:bg-slate-950/50 md:hidden"
         >
           <div className="flex h-full flex-col p-4">
@@ -210,7 +219,7 @@ export function AppLayout() {
         </button>
 
         {/* min-w-0: sem isso, tabelas e gráficos largos esticam a página além da tela no celular */}
-        <main id="conteudo" tabIndex={-1} className="min-w-0 flex-1 p-4 pb-24 outline-none md:p-6 print:p-0">
+        <main id="conteudo" tabIndex={-1} aria-busy={navigating || undefined} className="min-w-0 flex-1 p-4 pb-24 outline-none md:p-6 print:p-0">
           <EmailVerificationBanner />
           <WorkspaceBanner />
           {/* key: ao trocar de área, cada página começa do zero (filtros, formulários e seleções não passam de uma para a outra);

@@ -1,6 +1,6 @@
 import { buildEvent, envelope, initTelemetry, parseDsn, parseStack, reportError, resetTelemetryForTests, scrub } from './telemetry'
 
-const ctx = { origin: 'https://findash.app', path: '/investimentos', userAgent: 'UA', release: 'abc1234', environment: 'production', source: 'teste' }
+const ctx = { origin: 'https://prumo.exemplo', path: '/investimentos', userAgent: 'UA', release: 'abc1234', environment: 'production', source: 'teste' }
 
 describe('parseDsn', () => {
   it('lê o DSN do Sentry e recusa o que não é um', () => {
@@ -15,6 +15,12 @@ describe('scrub', () => {
     expect(scrub('token eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQabcdef inválido')).toBe('token [token] inválido')
     expect(scrub('conta 12345678 sem saldo')).toBe('conta [número] sem saldo')
     expect(scrub('Cannot read properties of undefined')).toBe('Cannot read properties of undefined')
+    // uid e ids de documento do Firebase (mensagens do Firestore trazem o caminho)
+    expect(scrub('No document to update: projects/p/databases/(default)/documents/users/Ab3dEf6hIj9kLm2nOp5qRs8tUv1w/accounts/x7Yz0aB3cD6eF9gH2iJ5'))
+      .toBe('No document to update: projects/p/databases/(default)/documents/users/[id]/accounts/[id]')
+    expect(scrub('households/casa-da-familia/transactions/abc')).toBe('households/[id]/transactions/abc')
+    // códigos de erro longos sem números continuam legíveis
+    expect(scrub('Firebase: Error (auth/requires-recent-login).')).toBe('Firebase: Error (auth/requires-recent-login).')
     expect(scrub('erro '.repeat(200))).toHaveLength(500)
   })
 })
@@ -23,8 +29,8 @@ describe('parseStack', () => {
   it('Chrome: do mais antigo ao mais recente, caminhos do app relativos', () => {
     const stack = [
       'TypeError: x is undefined',
-      '    at total (https://findash.app/assets/App-abc.js:10:20)',
-      '    at https://findash.app/assets/react-1.js?v=2:5:6',
+      '    at total (https://prumo.exemplo/assets/App-abc.js:10:20)',
+      '    at https://prumo.exemplo/assets/react-1.js?v=2:5:6',
       '    at Object.run (https://cdn.externo.com/lib.js:1:1)',
     ].join('\n')
     expect(parseStack(stack, ctx.origin)).toEqual([
@@ -34,7 +40,7 @@ describe('parseStack', () => {
     ])
   })
   it('Firefox/Safari', () => {
-    expect(parseStack('total@https://findash.app/assets/App.js:3:4\n@https://findash.app/assets/x.js:1:2', ctx.origin)).toEqual([
+    expect(parseStack('total@https://prumo.exemplo/assets/App.js:3:4\n@https://prumo.exemplo/assets/x.js:1:2', ctx.origin)).toEqual([
       { filename: '/assets/x.js', function: '?', lineno: 1, colno: 2, in_app: true },
       { filename: '/assets/App.js', function: 'total', lineno: 3, colno: 4, in_app: true },
     ])
@@ -46,8 +52,8 @@ describe('buildEvent / envelope', () => {
   it('leva só o necessário: tipo, mensagem limpa, pilha, caminho sem parâmetros e versão', () => {
     const event = buildEvent(new RangeError('Falhou para ana@x.com'), ctx)
     expect(event).toMatchObject({
-      platform: 'javascript', level: 'error', release: 'findash@abc1234', environment: 'production',
-      request: { url: 'https://findash.app/investimentos', headers: { 'User-Agent': 'UA' } },
+      platform: 'javascript', level: 'error', release: 'prumo@abc1234', environment: 'production',
+      request: { url: 'https://prumo.exemplo/investimentos', headers: { 'User-Agent': 'UA' } },
       exception: { values: [{ type: 'RangeError', value: 'Falhou para [e-mail]' }] },
     })
     expect(event.event_id).toMatch(/^[0-9a-f]{32}$/)

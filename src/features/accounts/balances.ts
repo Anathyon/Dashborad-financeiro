@@ -1,20 +1,29 @@
 import type { Account, Transaction, Transfer } from '@/db'
+import { todayIso } from '@/lib/dates'
 import { fromCents, toBrl, toCents, type Currency } from '@/lib/money'
 
 /**
  * Saldo de cada conta, na moeda da conta: saldo inicial + receitas − despesas + transferências recebidas −
  * transferências enviadas. Lançamentos sem conta (ou de uma conta que não existe mais) não entram em nenhum saldo.
  * Em cartão de crédito o saldo é negativo quando há dívida.
+ *
+ * Vale o saldo de hoje (`asOf`): lançamentos e transferências com data futura (parcelas de boleto, agendamentos)
+ * ainda não saíram da conta. No cartão, as parcelas futuras entram, porque já ocupam o limite.
  */
-export function accountBalances(accounts: Account[], transactions: Transaction[], transfers: Transfer[]): Map<string, number> {
+export function accountBalances(accounts: Account[], transactions: Transaction[], transfers: Transfer[], asOf = todayIso()): Map<string, number> {
   const cents = new Map(accounts.map((a) => [a.id, toCents(a.initialBalance)]))
+  const cards = new Set(accounts.filter((a) => a.kind === 'credit-card').map((a) => a.id))
   const add = (id: string | undefined, delta: number) => {
     if (id === undefined) return
     const current = cents.get(id)
     if (current !== undefined) cents.set(id, current + delta)
   }
-  for (const t of transactions) add(t.accountId, t.type === 'income' ? toCents(t.amount) : -toCents(t.amount))
+  for (const t of transactions) {
+    if (t.date > asOf && !(t.accountId && cards.has(t.accountId))) continue
+    add(t.accountId, t.type === 'income' ? toCents(t.amount) : -toCents(t.amount))
+  }
   for (const tr of transfers) {
+    if (tr.date > asOf) continue
     add(tr.fromAccountId, -toCents(tr.amount))
     add(tr.toAccountId, toCents(tr.toAmount ?? tr.amount))
   }

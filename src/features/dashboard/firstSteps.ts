@@ -1,5 +1,5 @@
 /**
- * "Primeiros passos" do painel: quatro coisas que deixam o FinDash útil de verdade. Cada passo se marca sozinho a
+ * "Primeiros passos" do painel: quatro coisas que deixam o Prumo útil de verdade. Cada passo se marca sozinho a
  * partir dos dados; a pessoa pode ocultar o cartão (por usuário, neste aparelho).
  */
 export type StepKey = 'transactions' | 'accounts' | 'planning' | 'investing'
@@ -23,7 +23,7 @@ export type StepState = Record<StepKey, boolean>
 
 export const doneCount = (state: StepState) => STEPS.filter((s) => state[s.key]).length
 
-const key = (uid: string) => `findash:onboarding:hidden:${uid}`
+const key = (uid: string) => `prumo:onboarding:hidden:${uid}`
 
 export function isHidden(uid: string): boolean {
   try { return localStorage.getItem(key(uid)) === '1' } catch { return false }

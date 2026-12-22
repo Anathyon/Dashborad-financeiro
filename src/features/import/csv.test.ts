@@ -146,6 +146,18 @@ describe('parseCsv: extratos de bancos', () => {
     ])
   })
 
+  it('coluna "Tipo" com valores que não dizem o sinal (fatura de cartão) é ignorada: o sinal vem do valor', () => {
+    const csv = [
+      'Data;Lançamento;Categoria;Tipo;Valor',
+      '05/12/2026;Mercado;Supermercado;Compra à vista;-50,00',
+      '06/12/2026;Loja;Vestuário;Parcela 1/3;-100,00',
+      '07/12/2026;Estorno loja;Vestuário;Estorno;30,00',
+    ].join('\n')
+    const result = parseCsv(csv)
+    expect(result).toMatchObject({ ok: true, signKnown: false })
+    expect(rowsOf(result).map((r) => r.amount)).toEqual([-50, -100, 30])
+  })
+
   it('"sep=;" na primeira linha manda no delimitador', () => {
     const rows = rowsOf(parseCsv('sep=;\nData;Descrição;Valor\n01/12/2026;Mercado, padaria e cia;-10,00\n'))
     expect(rows).toEqual([{ date: '2026-12-01', amount: -10, description: 'Mercado, padaria e cia' }])

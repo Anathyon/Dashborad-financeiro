@@ -23,7 +23,7 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)
 
-const storageKey = (uid: string) => `findash:workspace:${uid}`
+const storageKey = (uid: string) => `prumo:workspace:${uid}`
 const readSelection = (uid: string) => {
   try { return localStorage.getItem(storageKey(uid)) } catch { return null }
 }

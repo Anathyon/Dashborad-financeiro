@@ -35,7 +35,7 @@ export function TagInput({ value, onChange, suggestions = NO_SUGGESTIONS, max, i
   }
 
   return (
-    <div className={cn(inputClass, 'flex flex-wrap items-center gap-1.5 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20')}>
+    <div className={cn(inputClass, 'flex flex-wrap items-center gap-1.5 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-1 has-[input:focus-visible]:outline-brand-600')}>
       {value.map((tag) => (
         <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-brand-50 py-0.5 pl-2 pr-1 text-xs font-medium text-brand-700">
           #{tag}

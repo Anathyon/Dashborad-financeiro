@@ -189,7 +189,7 @@ export function PriceAlertCard({ ticker, price }: { ticker: string; price?: numb
         {status === 'saved' ? 'Alerta salvo. O aviso aparece no sino de alertas (e como notificação, se você ativou os lembretes).'
           : status === 'removed' ? 'Alerta removido. O ativo continua nos favoritos.'
           : status === 'error' ? <span className="text-red-700">Não foi possível salvar. Tente de novo.</span>
-          : 'O ativo entra nos seus favoritos. A cotação é conferida enquanto o FinDash está aberto.'}
+          : 'O ativo entra nos seus favoritos. A cotação é conferida enquanto o Prumo está aberto.'}
       </p>
     </Card>
   )
@@ -237,7 +237,7 @@ function PriceAlertForm({ ticker, price, item, watchlist, onStatus: setStatus }:
           <label htmlFor={`${ids}-val`} className="block text-xs font-medium text-slate-600">Preço (R$)</label>
           <input
             id={`${ids}-val`} type="number" inputMode="decimal" step="0.01" min={0} value={value}
-            onChange={(e) => setValue(e.target.value)} placeholder={price ? price.toFixed(2) : '0,00'}
+            onChange={(e) => setValue(e.target.value)} placeholder={price ? price.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0,00'}
             aria-invalid={invalid || undefined} className={cn(inputClass, 'w-32')}
           />
         </div>

@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
 export type ThemePreference = 'light' | 'dark' | 'system'
 export type Theme = 'light' | 'dark'
 
-export const THEME_KEY = 'findash:theme'
+export const THEME_KEY = 'prumo:theme'
 export const THEME_LABELS: Record<ThemePreference, string> = { light: 'Claro', dark: 'Escuro', system: 'Do sistema' }
 /** Cor da barra do navegador no celular (meta theme-color), por tema. */
 export const THEME_COLORS: Record<Theme, string> = { light: '#059669', dark: '#111a2e' }

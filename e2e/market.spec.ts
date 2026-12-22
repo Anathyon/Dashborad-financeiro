@@ -92,7 +92,7 @@ test('sem conseguir atualizar, o ativo continua com os últimos dados salvos e d
   // os dados salvos no aparelho ficam com 7 horas (já velhos: a página tenta atualizar) e o proxy sai do ar
   await page.evaluate(() => {
     for (const key of Object.keys(localStorage)) {
-      if (!key.startsWith('findash:mercado:')) continue
+      if (!key.startsWith('prumo:mercado:')) continue
       const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as { at: number }
       localStorage.setItem(key, JSON.stringify({ ...saved, at: saved.at - 7 * 3600_000 }))
     }

@@ -1,4 +1,4 @@
-/** Marca do FinDash: quadrado verde com uma linha em alta. Mesmo desenho do favicon (public/favicon.svg). */
+/** Marca do Prumo: quadrado verde com uma linha em alta. Mesmo desenho do favicon (public/favicon.svg). */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>

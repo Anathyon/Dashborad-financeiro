@@ -1,5 +1,6 @@
 import { Accessibility, CandlestickChart, FileUp, Minus, Moon, Plus, Search, Sun, Volume2, type LucideIcon } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useBackdropClose } from '@/components/ui/useBackdropClose'
 import { useNavigate } from 'react-router-dom'
 import { NAV_GROUPS } from '@/components/layout/nav'
 import { openA11yPanel } from '@/features/a11y/panel'
@@ -24,6 +25,7 @@ interface Command extends CommandItem {
  */
 export function CommandPalette() {
   const dialog = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
   /** número da abertura (0 = fechada): cada abertura começa com o campo vazio */
   const [session, setSession] = useState(0)
   useEffect(() => {
@@ -51,7 +53,7 @@ export function CommandPalette() {
       ref={dialog}
       aria-label="Busca rápida"
       onClose={() => setSession(0)}
-      onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}
+      {...backdropClose} // clique no fundo escurecido (não um arrasto que termina nele)
       className="mx-auto mb-auto mt-[10vh] w-[38rem] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl bg-surface p-0 text-slate-900 shadow-2xl ring-1 ring-slate-200 backdrop:bg-slate-950/50 open:motion-safe:animate-fade-up"
     >
       {session > 0 && <Palette key={session} onClose={() => dialog.current?.close()} />}

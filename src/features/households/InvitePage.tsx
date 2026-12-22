@@ -20,16 +20,21 @@ export function InvitePage() {
   const { user, displayName } = useAuth()
   const { households, switchTo } = useWorkspace()
   const navigate = useNavigate()
-  const [lookup, setLookup] = useState<{ key: string; invite: Invite | null } | null>(null)
+  /** invite undefined com failed: não deu para conferir (sem conexão); attempt refaz a consulta */
+  const [lookup, setLookup] = useState<{ key: string; invite: Invite | null | undefined; failed?: boolean } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const key = `${hid}/${code}`
+  const key = `${hid}/${code}#${attempt}` // nova tentativa = nova consulta
   const alreadyMember = households.find((h) => h.id === hid)
 
   useEffect(() => {
     if (!wellFormed || alreadyMember) return undefined
     let active = true
-    readInvite(hid, code).then((invite) => { if (active) setLookup({ key, invite }) })
+    readInvite(hid, code).then(
+      (invite) => { if (active) setLookup({ key, invite }) },
+      () => { if (active) setLookup({ key, invite: undefined, failed: true }) },
+    )
     return () => { active = false }
   }, [hid, code, key, wellFormed, alreadyMember])
 
@@ -49,6 +54,7 @@ export function InvitePage() {
   }
 
   const invite = lookup?.key === key ? lookup.invite : undefined
+  const failed = lookup?.key === key && lookup.failed === true
   let body
   if (alreadyMember) {
     body = (
@@ -63,6 +69,13 @@ export function InvitePage() {
         <p>Este convite não vale mais: ele pode ter sido usado, revogado ou ter vencido (cada convite vale por 7 dias e para uma pessoa só).</p>
         <p>Peça um novo link a quem convidou você.</p>
         <Link to="/" className="inline-block text-brand-700 underline">Ir para a visão geral</Link>
+      </>
+    )
+  } else if (failed) {
+    body = (
+      <>
+        <p role="alert">Não foi possível conferir o convite agora. Verifique sua conexão: o link continua valendo até vencer.</p>
+        <Button type="button" onClick={() => setAttempt((n) => n + 1)}>Tentar de novo</Button>
       </>
     )
   } else if (invite === undefined) {

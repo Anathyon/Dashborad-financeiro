@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, FileDown, Printer } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DateRangeFields } from '@/components/ui/DateRangeFields'
 import { Button, Card, ErrorState, Field, inputClass, Skeleton, StatCard, type Delta } from '@/components/ui/primitives'
@@ -11,7 +11,8 @@ import { transactionsToCsv } from '@/features/transactions/export'
 import { describeTransaction } from '@/features/transactions/installments'
 import { totals } from '@/features/transactions/summary'
 import { cn } from '@/lib/cn'
-import { brDate, todayIso } from '@/lib/dates'
+import { brDate } from '@/lib/dates'
+import { useToday } from '@/lib/useToday'
 import { downloadTextFile } from '@/lib/download'
 import { formatBRL, formatPct, plural } from '@/lib/format'
 import { monthsOf, periodFromParams, periodLabel, PERIOD_PRESETS, PRESET_LABELS, previousPeriod, sameLastYear, type Period, type PeriodPreset } from '@/lib/period'
@@ -33,7 +34,7 @@ function delta(current: number, previous: number, upIsGood: boolean, versus: str
 
 /** Variação numa célula: sinal, seta e cor (a cor nunca é a única pista). */
 function Change({ current, previous, upIsGood }: { current: number; previous: number; upIsGood: boolean }) {
-  if (current === 0 && previous === 0) return <span className="text-slate-400">—</span>
+  if (current === 0 && previous === 0) return <span className="text-slate-500">—</span>
   const pct = change(current, previous)
   if (pct === null) return <span className="text-slate-500">novo</span>
   if (Math.abs(pct) < 0.5) return <span className="text-slate-500">estável</span>
@@ -51,7 +52,7 @@ export function FinancialReport() {
   const { items, loading, error } = useCollection<Transaction>('transactions', 'date')
   const { accounts, byId, rates, ratesError } = useAccounts()
   const [params, setParams] = useSearchParams()
-  const [today] = useState(() => todayIso())
+  const today = useToday()
   const { preset, period } = periodFromParams((k) => params.get(k), today)
 
   // tudo em reais: lançamentos de contas em dólar/euro entram pela cotação de hoje
@@ -118,7 +119,7 @@ export function FinancialReport() {
       </div>
 
       <div>
-        <p className="hidden text-lg font-semibold print:block">FinDash · Relatório financeiro</p>
+        <p className="hidden text-lg font-semibold print:block">Prumo · Relatório financeiro</p>
         <p className="text-sm text-slate-600">
           <strong className="text-slate-900">{periodLabel(period)}</strong> ({brDate(period.from)} a {brDate(period.to)}), comparado com {periodLabel(prev).toLowerCase()} e
           com {periodLabel(lastYear).toLowerCase()}.<span className="hidden print:inline"> Gerado em {brDate(today)}.</span>

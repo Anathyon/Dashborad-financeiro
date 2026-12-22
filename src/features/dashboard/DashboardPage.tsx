@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { RankedBars } from '@/components/ui/RankedBars'
 import { Card, ErrorState, PageHeader, Skeleton, StatCard, type Delta } from '@/components/ui/primitives'
@@ -14,6 +14,7 @@ import { formatBRL, formatPct } from '@/lib/format'
 import { formatMoney } from '@/lib/money'
 import { currentMonth } from '@/lib/month'
 import { useCollection } from '@/lib/useCollection'
+import { useNowOfDay, useToday } from '@/lib/useToday'
 import { CashflowChart } from './CashflowChart'
 import { DashboardHero } from './DashboardHero'
 import { FirstSteps } from './FirstSteps'
@@ -41,7 +42,9 @@ export function DashboardPage() {
   const investments = useCollection<Investment>('investments')
   const watchlist = useCollection<WatchItem>('watchlist')
   const { accounts, byId, rates, ratesError, loading: accountsLoading } = useAccounts()
-  const [now] = useState(() => new Date())
+  // o mês atual e a saudação acompanham a virada do dia com o app aberto
+  const today = useToday()
+  const now = useNowOfDay()
   // todos os totais e gráficos são em reais: lançamentos de contas em dólar/euro entram pela cotação de hoje
   const brl = useMemo(() => toBrlTransactions(items, accounts, rates), [items, accounts, rates])
   const monthItems = useMemo(() => brl.items.filter((t) => monthKey(t.date) === currentMonth(now)), [brl.items, now])
@@ -49,7 +52,8 @@ export function DashboardPage() {
   const series = monthlySeries(brl.items, 6, now).map((m) => ({ ...m, label: MONTHS[Number(m.key.slice(5)) - 1] ?? m.key }))
   const byCategory = expensesByCategory(monthItems)
   const expenseTotal = byCategory.reduce((s, c) => s + c.value, 0)
-  const recent = items.slice(0, 5) // já vêm ordenados do mais recente para o mais antigo
+  // já vêm ordenados do mais recente para o mais antigo; parcelas e lançamentos futuros não são "últimos"
+  const recent = useMemo(() => items.filter((t) => t.date <= today).slice(0, 5), [items, today])
   const budgetStatus = useMemo(() => budgetRows(budgets.items, monthItems.filter((t) => t.type === 'expense')), [budgets.items, monthItems])
   const accountBrl = useMemo(() => accountsInBrl(accounts, items, transfers.items, rates), [accounts, items, transfers.items, rates])
 
@@ -84,7 +88,7 @@ export function DashboardPage() {
         <StatCard label="Saldo do mês" value={formatBRL(sum.balance)} tone={sum.balance >= 0 ? 'good' : 'bad'} loading={loading} />
         <StatCard label="Receitas" value={formatBRL(sum.income)} tone="good" loading={loading} delta={deltaVsPrevious(thisMonth.income, previous.income, true)} />
         <StatCard label="Despesas" value={formatBRL(sum.expense)} tone="bad" loading={loading} delta={deltaVsPrevious(thisMonth.expense, previous.expense, false)} />
-        <StatCard label="Taxa de poupança" value={formatPct(sum.savingsRate, 1)} hint="% da receita que sobrou" loading={loading} />
+        <StatCard label="Taxa de poupança" value={sum.income > 0 ? formatPct(sum.savingsRate, 1) : '—'} hint="% da receita que sobrou" loading={loading} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">

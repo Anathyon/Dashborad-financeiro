@@ -56,11 +56,14 @@ export function BudgetsCard({ budgets, rows, unbudgeted, custom, repo, loading, 
   const { register, handleSubmit, reset, setFocus, formState: { errors, isSubmitting } } =
     useForm<BudgetForm>({ resolver: zodResolver(budgetSchema), defaultValues: empty() })
 
-  // categorias que ainda não têm orçamento (na edição, a categoria do próprio orçamento continua disponível)
+  // categorias que ainda não têm orçamento (na edição, a categoria do próprio orçamento continua disponível). As que
+  // têm gasto no mês entram mesmo arquivadas ou apagadas: o "Definir limite" da lista abaixo preenche com elas.
   const choices = useMemo(() => {
     const taken = new Set(budgets.filter((b) => b.id !== editing?.id).map((b) => b.category))
-    return categoryOptions('expense', custom, editing?.category).filter((c) => !taken.has(c))
-  }, [budgets, custom, editing])
+    const options = categoryOptions('expense', custom, editing?.category)
+    const spentElsewhere = unbudgeted.map((u) => u.category).filter((c) => !options.includes(c))
+    return [...options, ...spentElsewhere].filter((c) => !taken.has(c))
+  }, [budgets, custom, editing, unbudgeted])
 
   // reset() zera as referências dos campos; o foco só funciona na renderização seguinte
   const [focusRequest, setFocusRequest] = useState(0)

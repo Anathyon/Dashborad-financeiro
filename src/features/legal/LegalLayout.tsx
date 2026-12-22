@@ -11,7 +11,7 @@ export function LegalLayout({ title, children }: { title: string; children: Reac
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-surface">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 font-bold text-brand-700"><Logo /> FinDash</Link>
+          <Link to="/" className="flex items-center gap-2 font-bold text-brand-700"><Logo /> Prumo</Link>
           <nav aria-label="Documentos" className="flex gap-4 text-sm">
             <Link to="/termos" className="text-slate-600 hover:underline">Termos de uso</Link>
             <Link to="/privacidade" className="text-slate-600 hover:underline">Privacidade</Link>

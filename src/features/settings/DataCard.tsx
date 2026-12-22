@@ -19,7 +19,7 @@ const deleteErrors: Record<string, string> = {
   'auth/too-many-requests': 'Muitas tentativas. Aguarde alguns minutos.',
   'auth/popup-closed-by-user': 'Confirmação com o Google cancelada.',
   'auth/network-request-failed': 'Sem conexão. A exclusão precisa de internet.',
-  'auth/user-mismatch': 'Entre com a mesma conta Google desta conta do FinDash.',
+  'auth/user-mismatch': 'Entre com a mesma conta Google desta conta do Prumo.',
   ...MFA_ERRORS,
 }
 
@@ -36,7 +36,7 @@ export function DataCard() {
     setStatus(null)
     exportUserData(user)
       .then((data) => {
-        downloadTextFile(`findash-dados-${todayIso()}.json`, JSON.stringify(data, null, 2), 'application/json;charset=utf-8')
+        downloadTextFile(`prumo-dados-${todayIso()}.json`, JSON.stringify(data, null, 2), 'application/json;charset=utf-8')
         setStatus(`Arquivo gerado com ${exportCount(data)} registro(s).`)
       })
       .catch(() => setStatus('Não foi possível gerar o arquivo agora. Confira sua conexão e tente de novo.'))
@@ -84,12 +84,16 @@ function DeleteAccountDialog({ ref }: { ref: RefObject<HTMLDialogElement | null>
   const needsCode = totpSince !== null || askedCode
   const busy = progress !== null
 
-  const close = () => {
-    ref.current?.close()
+  // a senha e o código não ficam no formulário depois de fechar (pelo botão, pelo Esc ou pelo navegador)
+  const clear = () => {
     setWord('')
     setPassword('')
     setCode('')
     setError(null)
+  }
+  const close = () => {
+    ref.current?.close()
+    clear()
   }
 
   const confirm = () => {
@@ -103,7 +107,7 @@ function DeleteAccountDialog({ ref }: { ref: RefObject<HTMLDialogElement | null>
       .then(() => window.location.replace('/login?conta=excluida'))
       .catch((e: unknown) => {
         const errorCode = (e as { code?: string }).code ?? ''
-        if (errorCode === 'findash/totp-required') setAskedCode(true)
+        if (errorCode === 'prumo/totp-required') setAskedCode(true)
         setError(deleteErrors[errorCode] ?? 'Não foi possível concluir a exclusão. Tente de novo; o que já foi apagado não volta.')
         setCode('')
         setProgress(null)
@@ -115,6 +119,7 @@ function DeleteAccountDialog({ ref }: { ref: RefObject<HTMLDialogElement | null>
       ref={ref}
       aria-labelledby="excluir-titulo"
       onCancel={(e) => { if (busy) e.preventDefault() }}
+      onClose={clear}
       className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-2xl bg-surface p-6 text-slate-900 shadow-xl ring-1 ring-slate-200 backdrop:bg-slate-950/60"
     >
       <h2 id="excluir-titulo" className="text-lg font-semibold">Excluir conta</h2>

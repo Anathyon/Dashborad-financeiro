@@ -1,6 +1,7 @@
 import { Accessibility, ExternalLink, Pause, Play, Square, Volume2, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Switch } from '@/components/ui/Switch'
+import { useBackdropClose } from '@/components/ui/useBackdropClose'
 import { resetPrefs, setPref, TEXT_SIZES, useA11yPrefs, isDefault, type TextSize } from '@/lib/a11y'
 import { cn } from '@/lib/cn'
 import { THEME_LABELS, useTheme, type ThemePreference } from '@/lib/theme'
@@ -170,6 +171,7 @@ function SpeechBar() {
  */
 export function A11yLayer() {
   const dialog = useRef<HTMLDialogElement>(null)
+  const backdropClose = useBackdropClose()
   const [open, setOpen] = useState(false)
   const prefs = useA11yPrefs()
 
@@ -197,7 +199,7 @@ export function A11yLayer() {
         ref={dialog}
         aria-label="Acessibilidade" // nome fixo: o título só existe com o painel aberto
         onToggle={(e) => setOpen(e.currentTarget.open)}
-        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close() }}
+        {...backdropClose} // clique no fundo escurecido (não um arrasto que termina nele)
         className="m-0 ml-auto h-dvh max-h-none w-[26rem] max-w-[92vw] bg-surface p-0 text-slate-900 backdrop:bg-slate-950/50"
       >
         {open && (

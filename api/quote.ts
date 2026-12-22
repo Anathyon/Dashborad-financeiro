@@ -158,6 +158,10 @@ export interface QuoteDeps {
   limitPerMinute?: number
   /** consultas ao provedor por minuto somando todos os usuários (protege a cota da brapi) */
   globalLimitPerMinute?: number
+  /** consultas que gastam a cota da brapi (tudo menos a lista), por usuário por dia; 0 desliga */
+  dailyQuotaPerUser?: number
+  /** consultas que gastam a cota por dia somando todos os usuários; 0 (padrão) desliga */
+  dailyQuotaGlobal?: number
   /** onde ficam contadores e cache; padrão: memória da instância */
   store?: SharedStore
   /** cotações pelo retrato do mercado (lista da brapi, sem cota); desligado, toda cotação é uma consulta individual */
@@ -202,6 +206,14 @@ const PAGE_SIZE = 30
 const UPSTREAM_RETRY_MS = [500, 1500]
 /** Abaixo disto (consultas restantes na janela mensal), o log avisa. */
 const QUOTA_WARNING = 100
+/** Erros definitivos também ficam no cache (s): um código que não existe não gasta a cota a cada pedido. */
+const NEGATIVE_TTL: Readonly<Record<string, number>> = { not_found: 3600, plan_limit: 6 * 3600 }
+/** Consultas que gastam a cota, por usuário por dia: uma conta sozinha não esgota a cota mensal do app. */
+const DAILY_QUOTA_PER_USER = 40
+/** Depois de uma falha da lista, quanto esperar para tentar de novo (s); enquanto isso vale o último retrato. */
+const SNAPSHOT_RETRY_S = 60
+/** Até quanto tempo depois de vencer, o último retrato ainda serve quando a lista falha (s). */
+const SNAPSHOT_STALE_S = 3600
 /**
  * Altas e baixas do dia só entre os mais negociados e com giro mínimo (preço × quantidade): sem isso, papéis sem
  * liquidez (dez negócios num dia) dominam a lista.
@@ -245,6 +257,21 @@ export function marketTtl(nowMs: number, ttl: number, aligned = false): number {
 
 /** Dado que muda pouco (fundamentos, histórico mensal): `ttl`, ou mais, se o pregão só abrir depois disso. */
 const slowTtl = (nowMs: number, ttl: number) => Math.max(ttl, marketTtl(nowMs, ttl))
+
+/** Busca numa tabela fechada sem cair no protótipo do objeto (category=constructor, range=toString...). */
+const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined)
+
+/** Resposta guardada no cache: o corpo, ou um erro definitivo ({ error, status }). Conteúdo ilegível conta como ausente. */
+function readCached(raw: string | null | undefined): { body: unknown } | { error: string; status: number } | undefined {
+  if (!raw) return undefined
+  try {
+    const value: unknown = JSON.parse(raw)
+    if (isObj(value) && typeof value.error === 'string') return { error: value.error, status: num(value.status) ?? 404 }
+    return { body: value }
+  } catch {
+    return undefined
+  }
+}
 
 /** Endereços de origem aceitos no CORS: só https, sem caminho. */
 const ORIGIN_RE = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/
@@ -518,7 +545,7 @@ function parseMode(params: URLSearchParams): Mode | { error: string } {
   const index = params.get('index')
   if (index !== null) {
     const name = index.trim().toUpperCase()
-    const symbol = INDEXES[name]
+    const symbol = own(INDEXES, name)
     const range = params.get('range') ?? ''
     if (!symbol || !HISTORY_RANGES.has(range)) return { error: 'invalid_index' }
     return { kind: 'index', index: name, symbol, range }
@@ -527,8 +554,8 @@ function parseMode(params: URLSearchParams): Mode | { error: string } {
   if (history !== null) {
     const ticker = history.trim().toUpperCase()
     const range = params.get('range') ?? ''
-    const interval = CHART_RANGES[range]
-    const symbol = INDEXES[ticker] ?? (TICKER_RE.test(ticker) ? ticker : undefined)
+    const interval = own(CHART_RANGES, range)
+    const symbol = own(INDEXES, ticker) ?? (TICKER_RE.test(ticker) ? ticker : undefined)
     if (!symbol || !interval) return { error: 'invalid_history' }
     return { kind: 'history', ticker, symbol, range, interval }
   }
@@ -544,7 +571,7 @@ function parseMode(params: URLSearchParams): Mode | { error: string } {
   }
   if (list === 'browse') {
     const category = params.get('category') ?? ''
-    const filter = BROWSE_CATEGORIES[category]
+    const filter = own(BROWSE_CATEGORIES, category)
     const sort = params.get('sort') ?? 'volume'
     const page = Number(params.get('page') ?? '1')
     if (!filter || !(BROWSE_SORTS as readonly string[]).includes(sort) || !Number.isInteger(page) || page < 1 || page > 100) return { error: 'invalid_list' }
@@ -604,17 +631,45 @@ export function createQuoteHandler(deps: QuoteDeps) {
   const safe = async <T>(op: Promise<T>): Promise<T | undefined> => {
     try { return await op } catch (error) { console.error('[quote] armazenamento indisponível:', error instanceof Error ? error.message : error); return undefined }
   }
+  // Contadores dos limites: se o Redis falhar, contam na memória da instância (os limites continuam valendo).
+  const fallbackCounters = createMemoryStore(now)
+  const count = async (key: string, ttlSeconds: number): Promise<number> => {
+    try {
+      return await store.incr(key, ttlSeconds)
+    } catch (error) {
+      console.error('[quote] armazenamento indisponível, contando na memória:', error instanceof Error ? error.message : error)
+      return fallbackCounters.incr(key, ttlSeconds)
+    }
+  }
+  const dailyPerUser = deps.dailyQuotaPerUser ?? DAILY_QUOTA_PER_USER
+  const dailyGlobal = deps.dailyQuotaGlobal ?? 0
+  /** Conta uma consulta que gasta a cota. Passou do limite do dia: devolve os segundos até a virada (Brasília); senão 0. */
+  async function overDailyQuota(uid: string | undefined): Promise<number> {
+    const local = now() + BRT_OFFSET_MS
+    const today = Math.floor(local / 86_400_000)
+    const untilMidnight = Math.max(60, Math.ceil(((today + 1) * 86_400_000 - local) / 1000))
+    if (uid && dailyPerUser > 0 && (await count(`quote:d:u:${uid}:${today}`, untilMidnight)) > dailyPerUser) return untilMidnight
+    if (dailyGlobal > 0 && (await count(`quote:d:g:${today}`, untilMidnight)) > dailyGlobal) return untilMidnight
+    return 0
+  }
   const verify = deps.verifyToken ?? (deps.projectId ? createFirebaseVerifier(deps.projectId) : undefined)
   const verifyAppCheck = deps.verifyAppCheck ?? (deps.projectNumber ? createAppCheckVerifier(deps.projectNumber) : undefined)
 
   /**
    * Uma consulta ao provedor (token só aqui, com timeout). Cada chamada conta no limite global.
    * `planLimited`: 400–403 significa recurso ou período fora do plano contratado na brapi.
+   * `uid`: quem pediu, para o limite diário das consultas que gastam a cota (todas menos a lista).
    */
-  async function upstream(path: string, opts: { planLimited?: boolean; optional?: boolean } = {}): Promise<Raw | null> {
+  async function upstream(path: string, opts: { planLimited?: boolean; optional?: boolean; uid?: string } = {}): Promise<Raw | null> {
+    if (!path.startsWith('/api/quote/list')) {
+      const retryAfter = await overDailyQuota(opts.uid)
+      if (retryAfter > 0) {
+        if (opts.optional) return null
+        throw new ProxyError(429, 'daily_limit', { 'Retry-After': String(retryAfter) })
+      }
+    }
     const minute = Math.floor(now() / 60_000)
-    const all = await safe(store.incr(`quote:rl:g:${minute}`, 60))
-    if (all !== undefined && all > globalLimit) throw new ProxyError(429, 'rate_limited', { 'Retry-After': '60' })
+    if ((await count(`quote:rl:g:${minute}`, 60)) > globalLimit) throw new ProxyError(429, 'rate_limited', { 'Retry-After': '60' })
     let res: Response
     try {
       // 429 da brapi (outra consulta ainda em andamento do lado deles): espera e tenta de novo, uma espera por vez
@@ -656,11 +711,13 @@ export function createQuoteHandler(deps: QuoteDeps) {
   /**
    * Retrato do mercado: preço e variação do dia de todos os ativos, pela lista da brapi (que não gasta a cota). Fica
    * no cache compartilhado até o fim da janela de 15 min e, já lido, na memória da instância até a mesma hora.
-   * Pedidos simultâneos esperam a mesma busca. Se alguma página falhar, não há retrato (e nada vai para o cache).
+   * Pedidos simultâneos esperam a mesma busca. Se alguma página falhar, nada vai para o cache: vale o último retrato
+   * (até SNAPSHOT_STALE_S depois de vencer) e a lista só é tentada de novo depois de SNAPSHOT_RETRY_S.
    */
   type Snapshot = Map<string, QuoteBody>
   let snapshotMemo: { until: number; items: Snapshot } | undefined
   let snapshotLoading: Promise<Snapshot | undefined> | undefined
+  let snapshotRetryAt = 0
 
   const toSnapshot = (items: readonly ListItem[]): Snapshot => {
     const map: Snapshot = new Map()
@@ -689,6 +746,8 @@ export function createQuoteHandler(deps: QuoteDeps) {
   async function marketSnapshot(): Promise<Snapshot | undefined> {
     const t = now()
     if (snapshotMemo && snapshotMemo.until > t) return snapshotMemo.items
+    const stale = snapshotMemo && t - snapshotMemo.until < SNAPSHOT_STALE_S * 1000 ? snapshotMemo.items : undefined
+    if (t < snapshotRetryAt) return stale
     snapshotLoading ??= (async () => {
       try {
         const ttl = marketTtl(t, CACHE_TTL.quote, true)
@@ -700,7 +759,11 @@ export function createQuoteHandler(deps: QuoteDeps) {
             await safe(store.set(SNAPSHOT_KEY, JSON.stringify(Object.fromEntries(items)), ttl))
           }
         }
-        if (items) snapshotMemo = { until: t + ttl * 1000, items }
+        if (!items) {
+          snapshotRetryAt = t + SNAPSHOT_RETRY_S * 1000
+          return stale
+        }
+        snapshotMemo = { until: t + ttl * 1000, items }
         return items
       } finally {
         snapshotLoading = undefined
@@ -709,7 +772,7 @@ export function createQuoteHandler(deps: QuoteDeps) {
     return snapshotLoading
   }
 
-  async function load(mode: Mode): Promise<unknown> {
+  async function load(mode: Mode, uid: string): Promise<unknown> {
     switch (mode.kind) {
       case 'quote': {
         if (deps.listQuotes ?? true) {
@@ -717,19 +780,19 @@ export function createQuoteHandler(deps: QuoteDeps) {
           if (fromList) return fromList
         }
         // fora da lista (ou sem retrato agora): a consulta individual, que gasta a cota
-        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}`))
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}`, { uid }))
         const quote = r && normalizeQuote(r, mode.ticker)
         if (!quote) throw new ProxyError(404, 'not_found')
         return quote
       }
       case 'index': {
-        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.symbol)}?range=${mode.range}&interval=1mo`, { planLimited: true }))
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.symbol)}?range=${mode.range}&interval=1mo`, { planLimited: true, uid }))
         const points = normalizeHistory(r?.historicalDataPrice).map(({ date, close }) => ({ date, close }))
         if (points.length === 0) throw new ProxyError(404, 'not_found')
         return { symbol: mode.index, points }
       }
       case 'history': {
-        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.symbol)}?range=${mode.range}&interval=${mode.interval}`, { planLimited: true }))
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.symbol)}?range=${mode.range}&interval=${mode.interval}`, { planLimited: true, uid }))
         const points = normalizeHistory(r?.historicalDataPrice)
         if (points.length === 0) throw new ProxyError(404, 'not_found')
         return { symbol: mode.ticker, range: mode.range, interval: mode.interval, points }
@@ -737,14 +800,14 @@ export function createQuoteHandler(deps: QuoteDeps) {
       case 'asset': {
         const modules = 'summaryProfile,defaultKeyStatistics,financialData,incomeStatementHistory,balanceSheetHistory'
         // tudo numa consulta só (a cota é mensal): fundamentos, proventos, cotação e o histórico mensal completo
-        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}?modules=${modules}&dividends=true&range=max&interval=1mo`, { planLimited: true }))
+        const r = firstResult(await upstream(`/api/quote/${encodeURIComponent(mode.ticker)}?modules=${modules}&dividends=true&range=max&interval=1mo`, { planLimited: true, uid }))
         if (!r || num(r.regularMarketPrice) === undefined) throw new ProxyError(404, 'not_found')
         // Final 11 pode ser FII (ou unit/ETF): os dados de FII são opcionais e uma falha neles não derruba a página.
         let fiiInfo: Raw | undefined
         let fiiProps: Raw | undefined
         if (/11$/.test(mode.ticker)) {
-          fiiInfo = firstOf(await upstream(`/api/v2/fii/indicators?symbols=${encodeURIComponent(mode.ticker)}`, { optional: true }), 'fiis')
-          if (fiiInfo) fiiProps = firstOf(await upstream(`/api/v2/fii/properties?symbols=${encodeURIComponent(mode.ticker)}`, { optional: true }), 'fiis')
+          fiiInfo = firstOf(await upstream(`/api/v2/fii/indicators?symbols=${encodeURIComponent(mode.ticker)}`, { optional: true, uid }), 'fiis')
+          if (fiiInfo) fiiProps = firstOf(await upstream(`/api/v2/fii/properties?symbols=${encodeURIComponent(mode.ticker)}`, { optional: true, uid }), 'fiis')
         }
         return normalizeAsset(r, mode.ticker, fiiInfo, fiiProps)
       }
@@ -825,22 +888,27 @@ export function createQuoteHandler(deps: QuoteDeps) {
 
     // 3) limite por usuário (janela de um minuto)
     const minute = Math.floor(now() / 60_000)
-    const mine = await safe(store.incr(`quote:rl:u:${uid}:${minute}`, 60))
-    if (mine !== undefined && mine > limit) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' })
+    if ((await count(`quote:rl:u:${uid}:${minute}`, 60)) > limit) return json({ error: 'rate_limited' }, 429, { 'Retry-After': '60' })
 
     // 4) cache: o mesmo pedido feito por várias pessoas só vai ao provedor uma vez por período
     const plan = cachePlan(mode, now())
     const browserCache = { 'Cache-Control': `private, max-age=${plan.browserMaxAge}` }
-    const cached = await safe(store.get(plan.key))
-    if (cached) return json(JSON.parse(cached), 200, { ...browserCache, 'X-Cache': 'HIT' })
+    const hit = readCached(await safe(store.get(plan.key)))
+    if (hit && 'error' in hit) return json({ error: hit.error }, hit.status, { 'X-Cache': 'HIT' })
+    if (hit) return json(hit.body, 200, { ...browserCache, 'X-Cache': 'HIT' })
 
     // 5) consulta ao provedor (com o limite global) e resposta mínima
     try {
-      const body = await load(mode)
+      const body = await load(mode, uid)
       await safe(store.set(plan.key, JSON.stringify(body), plan.ttl))
       return json(body, 200, { ...browserCache, 'X-Cache': 'MISS' })
     } catch (error) {
-      if (error instanceof ProxyError) return json({ error: error.code }, error.status, error.headers)
+      if (error instanceof ProxyError) {
+        // código inexistente ou fora do plano: a resposta fica no cache e o próximo pedido igual não gasta a cota
+        const negativeTtl = NEGATIVE_TTL[error.code]
+        if (negativeTtl) await safe(store.set(plan.key, JSON.stringify({ error: error.code, status: error.status }), negativeTtl))
+        return json({ error: error.code }, error.status, error.headers)
+      }
       console.error('[quote] falha inesperada:', error instanceof Error ? error.message : error)
       return json({ error: 'upstream_error' }, 502)
     }
@@ -862,6 +930,9 @@ const handler = createQuoteHandler({
   ],
   store: kvUrl && kvToken ? createRedisRestStore(kvUrl, kvToken) : undefined,
   globalLimitPerMinute: Number(env.QUOTE_GLOBAL_LIMIT_PER_MINUTE) || undefined,
+  // vazio = padrão (40 por usuário, sem limite geral); "0" desliga
+  dailyQuotaPerUser: env.QUOTE_DAILY_PER_USER ? Number(env.QUOTE_DAILY_PER_USER) : undefined,
+  dailyQuotaGlobal: env.QUOTE_DAILY_LIMIT ? Number(env.QUOTE_DAILY_LIMIT) : undefined,
   requireAppCheck: env.QUOTE_REQUIRE_APPCHECK === 'true',
   projectNumber: env.FIREBASE_PROJECT_NUMBER,
 })

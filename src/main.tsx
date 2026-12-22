@@ -7,7 +7,9 @@ import { captureInstallPrompt, registerServiceWorker } from './lib/pwa.ts'
 import { initTelemetry } from './lib/telemetry.ts'
 import { initA11y } from './lib/a11y.ts'
 import { initTheme } from './lib/theme.ts'
+import { migrateLegacyStorage } from './lib/legacyStorage.ts'
 
+migrateLegacyStorage()
 initTelemetry()
 initTheme()
 initA11y()

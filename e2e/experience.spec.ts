@@ -134,9 +134,9 @@ test('transações: busca (sem diferenciar acentos), filtro por tipo e exportaç
 })
 
 test('teclado: "Pular para o conteúdo" move o foco e o título da aba acompanha a página', async ({ page }) => {
-  await expect(page).toHaveTitle('Visão geral · FinDash')
+  await expect(page).toHaveTitle('Visão geral · Prumo')
   await openPage(page, 'Transações')
-  await expect(page).toHaveTitle('Transações · FinDash')
+  await expect(page).toHaveTitle('Transações · Prumo')
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Transações', level: 1 })).toBeVisible()
