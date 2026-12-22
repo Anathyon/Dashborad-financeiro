@@ -106,6 +106,22 @@ test.describe('notícias e mercado com falhas de API', () => {
     await expect(page.getByRole('row').filter({ hasText: 'VALE3' })).toBeVisible()
   })
 
+  test('com o Banco Central fora do ar, os indicadores mostram o último valor salvo e a data dele', async ({ page }) => {
+    await mockExternalApis(page, { cdi: 10 })
+    await mockMarket(page)
+    await signUp(page)
+    await openPage(page, 'Mercado')
+    const indicators = card(page, 'Indicadores do Banco Central')
+    await expect(indicators.getByRole('listitem').filter({ hasText: 'CDI' })).toContainText('02/12/2026')
+    await page.unroute('https://api.bcb.gov.br/**')
+    await page.route('https://api.bcb.gov.br/**', (r) => r.abort())
+    await page.reload()
+    await expect(indicators.getByRole('listitem').filter({ hasText: 'CDI' })).toContainText('10,00% a.a.')
+    await expect(indicators.getByRole('listitem').filter({ hasText: 'CDI' })).toContainText('02/12/2026')
+    await expect(indicators).not.toContainText('indisponível')
+    await expect(indicators.getByRole('alert')).toHaveCount(0)
+  })
+
   test('navegação para rota inexistente não quebra o app', async ({ page }) => {
     await mockExternalApis(page)
     await signUp(page)

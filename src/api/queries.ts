@@ -11,8 +11,14 @@ import type { Currency } from '@/lib/money'
 
 // A política de retry (shouldRetry) e o networkMode são definidos uma vez no QueryClient (App.tsx).
 
+/**
+ * Selic, CDI e IPCA mudam pouco (a Selic a cada reunião do Copom, o IPCA uma vez por mês) e o Banco Central às vezes fica
+ * fora do ar: o último valor fica salvo no aparelho por até 31 dias e aparece com a data a que se refere.
+ */
+const INDICATOR_MAX_AGE = 31 * 24 * 3600_000
+
 export const useIndicator = (key: keyof typeof SGS) =>
-  useQuery({ queryKey: ['bcb', key], queryFn: () => fetchSgsLatest(SGS[key]), staleTime: 6 * 3600_000 })
+  useQuery({ ...savedQuery(['bcb', key], () => fetchSgsLatest(SGS[key]), { maxAge: INDICATOR_MAX_AGE }), staleTime: 6 * 3600_000 })
 
 export const useRates = () =>
   useQuery({ queryKey: ['rates'], queryFn: () => fetchRates(), staleTime: 60_000, refetchInterval: 120_000 })

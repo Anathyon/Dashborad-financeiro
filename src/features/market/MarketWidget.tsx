@@ -26,7 +26,8 @@ export function MarketWidget() {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <Card title="Indicadores do Banco Central">
-        {[selic, cdi, ipca].every((q) => q.isError) ? (
+        {/* com o último valor salvo, uma falha ao atualizar não esconde o valor (a data mostra de quando ele é) */}
+        {[selic, cdi, ipca].every((q) => q.isError && !q.data) ? (
           <ErrorState error={selic.error} onRetry={() => [selic, cdi, ipca].forEach((q) => q.refetch())} compact />
         ) : (
           <ul className="divide-y divide-slate-100">
@@ -35,9 +36,9 @@ export function MarketWidget() {
               { q: cdi, label: 'CDI', fmt: (v: number) => `${formatPct(v)} a.a.` },
               { q: ipca, label: 'IPCA', fmt: (v: number) => `${formatPct(v)} no mês` },
             ].map(({ q, label, fmt }) =>
-              q.isPending ? <li key={label} className="py-2"><Skeleton className="h-5" /></li>
-              : q.isError ? <Row key={label} label={label} value="indisponível" />
-              : <Row key={label} label={label} value={fmt(q.data.value)} sub={q.data.date} />)}
+              q.data ? <Row key={label} label={label} value={fmt(q.data.value)} sub={q.data.date} />
+              : q.isPending ? <li key={label} className="py-2"><Skeleton className="h-5" /></li>
+              : <Row key={label} label={label} value="indisponível" />)}
           </ul>
         )}
       </Card>

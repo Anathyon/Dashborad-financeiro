@@ -37,6 +37,16 @@ describe('dados de mercado salvos no aparelho', () => {
     expect(mine()).toEqual([])
   })
 
+  it('um prazo maior vale para quem pede (indicadores do Banco Central)', () => {
+    const DAY = 24 * 3600_000
+    writeSaved(['bcb', 'selic'], { value: 15, date: '01/12/2026' }, 0)
+    expect(readSaved(['bcb', 'selic'], 20 * DAY, 31 * DAY)?.data).toEqual({ value: 15, date: '01/12/2026' })
+    vi.useFakeTimers({ toFake: ['Date'], now: 20 * DAY })
+    expect(savedQuery(['bcb', 'selic'], async () => ({}), { maxAge: 31 * DAY }).initialDataUpdatedAt()).toBe(0)
+    vi.useRealTimers()
+    expect(readSaved(['bcb', 'selic'], 32 * DAY, 31 * DAY)).toBeUndefined()
+  })
+
   it('conteúdo estragado é ignorado e apagado', () => {
     localStorage.setItem('prumo:mercado:["quote","b3","PETR4"]:u1', '{quebrado')
     expect(readSaved(KEY)).toBeUndefined()

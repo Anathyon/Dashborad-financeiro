@@ -3,8 +3,9 @@ import { getSessionUid } from '@/lib/authToken'
 /**
  * Último resultado das consultas de mercado, guardado neste aparelho (localStorage) e separado por usuário.
  * A tela abre na hora com o que já foi visto e atualiza em segundo plano; se o proxy falhar ou a cota da brapi acabar,
- * o último dado continua na tela, com a hora dele. Só dados públicos de mercado. A chave termina no uid, então sai junto
- * com os outros dados do usuário quando ele exclui a conta (ver accountData.ts).
+ * o último dado continua na tela, com a hora dele. Vale também para os indicadores do Banco Central, que às vezes fica
+ * fora do ar. Só dados públicos de mercado. A chave termina no uid, então sai junto com os outros dados do usuário
+ * quando ele exclui a conta (ver accountData.ts).
  */
 const PREFIX = 'prumo:mercado:'
 /** Mais velho que isso não serve nem de referência. */
@@ -20,7 +21,7 @@ function storage(): Storage | undefined {
   try { return window.localStorage } catch { return undefined }
 }
 
-export function readSaved<T>(key: readonly unknown[], now = Date.now()): Saved<T> | undefined {
+export function readSaved<T>(key: readonly unknown[], now = Date.now(), maxAge = SAVED_MAX_AGE): Saved<T> | undefined {
   const uid = getSessionUid()
   const ls = storage()
   if (!uid || !ls) return undefined
@@ -29,7 +30,7 @@ export function readSaved<T>(key: readonly unknown[], now = Date.now()): Saved<T
     const raw = ls.getItem(k)
     if (!raw) return undefined
     const saved = JSON.parse(raw) as Partial<Saved<T>> | null
-    if (saved && typeof saved.at === 'number' && saved.data !== undefined && now - saved.at <= SAVED_MAX_AGE) return saved as Saved<T>
+    if (saved && typeof saved.at === 'number' && saved.data !== undefined && now - saved.at <= maxAge) return saved as Saved<T>
     ls.removeItem(k)
   } catch { /* conteúdo estragado ou armazenamento bloqueado: segue sem o dado salvo */ }
   return undefined
@@ -71,9 +72,9 @@ export function writeSaved(key: readonly unknown[], data: unknown, now = Date.no
  * dele (o TanStack Query vê se já passou do `staleTime` e busca de novo), e salva cada resultado novo.
  * Com o dado salvo na tela, uma falha ao atualizar aparece como `isRefetchError` (e não como `isLoadingError`).
  */
-export function savedQuery<T>(key: readonly unknown[], fetcher: () => Promise<T>) {
+export function savedQuery<T>(key: readonly unknown[], fetcher: () => Promise<T>, opts: { maxAge?: number } = {}) {
   let saved: Saved<T> | undefined | null = null
-  const read = () => (saved === null ? (saved = readSaved<T>(key)) : saved)
+  const read = () => (saved === null ? (saved = readSaved<T>(key, Date.now(), opts.maxAge)) : saved)
   return {
     queryKey: key,
     queryFn: async () => {

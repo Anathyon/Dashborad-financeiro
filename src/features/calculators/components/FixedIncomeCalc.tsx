@@ -26,7 +26,7 @@ export function FixedIncomeCalc() {
         <NumberField label="Valor aplicado" prefix="R$" value={amount} onChange={setAmount} />
         <NumberField label="Prazo" suffix="dias" value={days} onChange={setDays} min={1} />
         <NumberField label="CDI anual" suffix="% a.a." value={cdi} onChange={setCdiManual} />
-        <p className="text-xs text-slate-500">{cdiQ.isError ? 'Não foi possível buscar o CDI oficial — informe manualmente.' : cdiQ.data ? `CDI do Banco Central em ${cdiQ.data.date}.` : 'Buscando CDI oficial…'}</p>
+        <p className="text-xs text-slate-500">{cdiQ.data ? `CDI do Banco Central em ${cdiQ.data.date}.` : cdiQ.isError ? 'Não foi possível buscar o CDI oficial — informe manualmente.' : 'Buscando CDI oficial…'}</p>
         <NumberField label="CDB (tributado)" suffix="% do CDI" value={cdb} onChange={setCdb} />
         <NumberField label="LCI/LCA (isento)" suffix="% do CDI" value={lci} onChange={setLci} />
       </Card>
